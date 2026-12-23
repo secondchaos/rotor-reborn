@@ -1,38 +1,45 @@
 # Progress
 
-## Overall: ~40 %
+## Overall: ~60 %
 
 ### Done
 - Disc analysis: ISO-9660, DATA.CAT catalog, WAD container and record types
 - Extractor (`rcsc-extract`, also built into the game: `--extract`, drag & drop)
-- Decoders: textures, pictures, meshes (incl. blend modes, mirrored U),
-  terrain height/color map, object placements, fonts, sprites, texts
-- Renderer: terrain, objects, helicopter with spinning rotors, shadow,
-  subtractive/translucent blending, debug lines; HUD with original fonts
+- Decoders: textures, pictures, meshes (blend modes, mirrored U), terrain,
+  object placements, fonts, sprites, texts, PSX ADPCM sound banks and music
+- Renderer: terrain, objects (multi-mesh: flip book frames, target markers,
+  burst effects, parts), helicopter with spinning rotors and blur discs,
+  shadow, subtractive/additive blending like the PSX, optional 320×240 retro
+  mode, debug lines; HUD with original fonts and sprites
 - Flight model after the original (engine lag, lift, cyclic authority,
-  vaning, drags, hover softening, auto-level, ground contact, strikes,
-  envelope, level locks)
+  vaning, drags, hover softening, auto-level, ground contact, rotor strikes,
+  envelope, level locks), 25 Hz fixed step with render interpolation
 - Camera: walking/standing pilot, close chase, loose follow, side-step,
   target lag with dead-band, floor and bounds clamps
-- Input: SDL game controllers (hot plug), keyboard, bindings with deadzone,
-  sensitivity, invert; controller menu with rebinding and save
-- Menus: title, level select (training / missions / fun flight), options,
-  controls, pause; progress (medals) saved
-- Generic mission rules (hover, landing, fly-through, pop/shoot, end pad),
-  crash handling as in the original
-- Tests: 34 unit/integration tests
+- Input: SDL game controllers (hot plug), keyboard; bindings with deadzone,
+  sensitivity, invert; controller menu with rebinding, presets, save, reset
+- Audio: engine loops following the rpm, landing/crash/target sounds, level
+  and menu music
+- Menus: legal screen, title with 3D helicopter, level select, options
+  (fullscreen, vsync, retro mode, volumes), helicopter selection with preview,
+  controls, pause; loading pictures; progress (medals) saved
+- Missions: hover (random pads), landing pads in order with start/end flags,
+  fly-through courses in order (checkpoints, gates), pop/shoot targets,
+  flight school lessons 1–4 (match the instructor, uncover tiles) with grades
+- Effects: rotor wash dust, exhaust smoke, sparks, crash wreckage
+- Tests: 39 unit/integration tests; ASan/UBSan clean; all 46 levels run
+- Install rules, desktop entry, `run.sh`
 
 ### In progress
-- Render interpolation for the 25 Hz simulation
+- Emulator measurements of the original flight model (frame rate, responses)
+- Mission script analysis (scoring, landing speed bonus, slalom laps, barn)
 
 ### Open
-- Sound effects and music (HBNS banks, sequences, XA audio)
-- Object animations (balloons, rings, birds, ...), effects (dust, smoke, splash)
-- Mission specifics per level (training grades, landing scores, slalom laps, barn)
-- Loading pictures and menu presentation closer to the original
-- Helicopter selection
-- Emulator comparison of frame rate and flight feel
+- Mission details per level from the script analysis
+- Object animations driven by scripts (birds, tractor, rotating parts)
+- Attract mode / demo replay, 2-player mode of the original
+- Physics tuning once measurements are available
 
 ### Known issues / risks
 - The original's physics rate varies with render load; 25 Hz is assumed.
-- Mission logic is reconstructed from data, not from the original code.
+- Mission rules are reconstructed; some details may differ from the original.
