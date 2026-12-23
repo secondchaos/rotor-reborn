@@ -177,6 +177,9 @@ HeliControls GameSession::readControls() {
 }
 
 void GameSession::fireShot() {
+    // The original limits the number of shots in the air (BULLETS_AT_ONCE).
+    int maxShots = std::max(1, world_->level().var("BULLETS_AT_ONCE", 3));
+    if (static_cast<int>(shots_.size()) >= maxShots) return;
     const HeliState& s = physics_.state();
     Vec3 forward = s.orientation.column(2);
     Vec3 from = s.position + forward * 60.0f;
@@ -472,7 +475,16 @@ void GameSession::renderScene() {
         renderHeli(heliPosition, heliOrientation);
     }
     renderEffects();
-    for (const auto& shot : shots_) r.addDebugBox(shot, {6, 6, 6}, {1, 1, 0.3f});
+    auto shotEntity = world_->level().entities.find("ENT_SHOOT");
+    for (const auto& shot : shots_) {
+        if (shotEntity != world_->level().entities.end() && !shotEntity->second.meshes.empty()) {
+            float heading = std::atan2(camera_.position().x - shot.x, camera_.position().z - shot.z);
+            r.drawMesh(shotEntity->second.meshes.front(),
+                       objectTransform(shot, Mat3::rotationY(heading), {kModelScale, kModelScale, kModelScale}));
+        } else {
+            r.addDebugBox(shot, {6, 6, 6}, {1, 1, 0.3f});
+        }
+    }
     renderMarker();
     if (ctx().debugOverlay) {
         auto skids = physics_.skidPointsLocal();
@@ -482,6 +494,26 @@ void GameSession::renderScene() {
     }
     r.flushDebugLines();
     r.endFrame();
+}
+
+void GameSession::renderTimeBar() {
+    // Lessons with TIME_BAR_* show the elapsed time against the medal limits.
+    const LevelData& lv = world_->level();
+    if (!lv.hasVar("TIME_BAR_LEN") || phase_ == Phase::Briefing) return;
+    float bronze = static_cast<float>(lv.var("TIMEBRZ", 120));
+    if (bronze <= 0) return;
+    float x = static_cast<float>(lv.var("TIME_BAR_START_X", 123));
+    float y = static_cast<float>(lv.var("TIME_BAR_START_Y", 211)) * 2.0f;
+    float length = static_cast<float>(lv.var("TIME_BAR_LEN", 347));
+    HudRenderer& hud = *ctx().hud;
+    auto at = [&](float seconds) { return x + length * std::clamp(seconds / bronze, 0.0f, 1.0f); };
+    float gold = at(static_cast<float>(lv.var("TIMEGLD"))), silver = at(static_cast<float>(lv.var("TIMESLV")));
+    hud.fillRect(x - 2, y - 2, length + 4, 14, {0, 0, 0, 0.55f});
+    hud.fillRect(x, y, gold - x, 10, {0.95f, 0.8f, 0.2f, 0.8f});
+    hud.fillRect(gold, y, silver - gold, 10, {0.8f, 0.8f, 0.85f, 0.8f});
+    hud.fillRect(silver, y, x + length - silver, 10, {0.75f, 0.45f, 0.25f, 0.8f});
+    float now = at(mission_->hud().timeSeconds);
+    hud.fillRect(now - 2, y - 5, 4, 20, {1, 1, 1, 1});
 }
 
 const SpriteDef* GameSession::findSprite(const std::string& name) const {
@@ -553,6 +585,7 @@ void GameSession::renderHud() {
         hud.fillRect(600, 300, 16, 130, {0, 0, 0, 0.5f});
         float t = s.throttle;
         hud.fillRect(602, 302 + 126 * (1 - t), 12, 126 * t, {0.3f, 0.9f, 0.3f, 0.9f});
+        renderTimeBar();
         if (h.hoverProgress >= 0) {
             // Original hover gauge: pole with a helicopter climbing up while
             // the hover time runs; falls back to a bar in other levels.

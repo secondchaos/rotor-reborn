@@ -42,6 +42,7 @@ private:
     void renderHud();
     void renderDebugOverlay();
     void renderMarker();
+    void renderTimeBar();
     /// Draws an original sprite (SPR_*) at its stored position, or at x/y if
     /// given. Original UI coordinates are 640 x 240; the HUD uses 640 x 480.
     bool drawSprite(const std::string& name, float x = -1, float y = -1, float alpha = 1.0f);
