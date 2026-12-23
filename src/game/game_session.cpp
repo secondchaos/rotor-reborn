@@ -618,9 +618,9 @@ void GameSession::renderHud() {
             text(line, 320, y, white, Align::Center, 0.8f);
             y += 30;
         }
-        if (drawSprite("SPR_X_BUTTON", 230, 348)) text("Start", 262, 350, yellow, Align::Left, 0.7f);
+        if (drawSprite("SPR_X_BUTTON", 180, 348)) text("Start", 212, 350, yellow, Align::Left, 0.7f);
         else text("X = Start", 260, 350, yellow, Align::Center, 0.7f);
-        text("Dreieck = Zurueck", 470, 350, yellow, Align::Center, 0.7f);
+        text("Dreieck = Zurueck", 380, 350, yellow, Align::Left, 0.7f);
     } else {
         if (playersAtStart_ == 2) text("SPIELER " + std::to_string(currentPlayer_ + 1), 320, 60, yellow, Align::Center, 0.8f);
         // clock and objective (top), status line (bottom)
