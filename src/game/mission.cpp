@@ -86,6 +86,8 @@ public:
         hoverSeconds_ = std::max(1, level.var("HOVER_MATCH_SECS", 3));
         if (info.kind == MissionKind::Hover) hoverSeconds_ = 3;
         shooting_ = level.var("SHOOTING") != 0;
+        training_ = info.group == LevelGroup::Training;
+        earningsGoal_ = level.var("EARNINGS_GOAL", 0);
 
         auto& objects = world.objects();
         bool ordered = false;
@@ -107,7 +109,11 @@ public:
                 // order in which the pads have to be landed on (after all
                 // other targets); parameter 2 = points for the landing.
                 int order = o.placement.params[5] & 0xFF;
-                if (order == 0) continue;
+                if (order == 0) {
+                    // start pad: flag 0x40 in p4 = time bonus (p6 high half per second)
+                    if (o.placement.params[4] & 0x40) timeBonusPerSecond_ = (o.placement.params[6] >> 16) & 0xFFFF;
+                    continue;
+                }
                 obj.kind = ObjectiveKind::Land;
                 obj.center = o.position;
                 obj.order = order;
@@ -193,7 +199,12 @@ public:
         hud_.progressText = objectives_.empty() ? "" : std::to_string(done) + " / " + std::to_string(objectives_.size());
         hud_.score = score_;
 
-        if (allDone && !freeFlight_) status_ = MissionStatus::Succeeded;
+        if (allDone && !freeFlight_) finishCourse();
+        // Lessons fail when the bronze time runs out (MISSION_SCRIPTS.md 3.9).
+        if (training_ && bronzeTime_ > 0 && elapsed_ > static_cast<float>(bronzeTime_)) {
+            status_ = MissionStatus::Failed;
+            failReason_ = "Zeit abgelaufen";
+        }
         updateMarker();
         // Target markers (mist columns, arrows) on the current target.
         for (auto& o : world.objects()) o.isTarget = false;
@@ -204,6 +215,7 @@ public:
 
     bool onShot(World& world, const Vec3& from, const Vec3& direction) override {
         if (!shooting_) return false;
+        ++shots_;
         for (auto& obj : objectives_) {
             if (obj.done || obj.kind != ObjectiveKind::Pop) continue;
             // Ray / sphere test.
@@ -213,6 +225,7 @@ public:
             Vec3 closest = from + direction * along;
             if (length(closest - obj.center) < obj.radius + 40) {
                 obj.done = true;
+                ++hits_;
                 score_ += 1000;
                 world.objects()[static_cast<size_t>(obj.objectIndex)].pop();
                 return true;
@@ -229,10 +242,33 @@ public:
             r.summary.push_back("Zeit: " + formatSeconds(elapsed_));
         }
         if (!objectives_.empty()) r.summary.push_back("Ziele: " + hud_.progressText);
+        for (const auto& line : bonusLines_) r.summary.push_back(line);
+        r.summary.push_back("Punkte: " + std::to_string(score_));
         return r;
     }
 
 private:
+    /// End of course bonuses of the start pad and the earnings goal.
+    void finishCourse() {
+        if (timeBonusPerSecond_ > 0 && elapsed_ < 61) {
+            int bonus = static_cast<int>((60.0f - elapsed_) * static_cast<float>(timeBonusPerSecond_));
+            score_ += std::max(bonus, 0);
+            bonusLines_.push_back("Zeitbonus: " + std::to_string(std::max(bonus, 0)));
+        }
+        if (shooting_ && shots_ > 0) {
+            float accuracy = static_cast<float>(hits_) / static_cast<float>(shots_);
+            int bonus = static_cast<int>(40000.0f * accuracy);
+            if (accuracy >= 1.0f) bonus += 2500;
+            score_ += bonus;
+            bonusLines_.push_back("Schiessgenauigkeit: " + std::to_string(bonus));
+        }
+        status_ = MissionStatus::Succeeded;
+        if (earningsGoal_ > 0 && score_ < earningsGoal_) {
+            status_ = MissionStatus::Failed;
+            failReason_ = "Ziel nicht erreicht (" + std::to_string(score_) + " / " + std::to_string(earningsGoal_) + ")";
+        }
+    }
+
     /// A target can be completed once all targets of earlier phases are done;
     /// in sequential phases (hover pads, courses, landing pads) only the
     /// first open one.
@@ -319,6 +355,9 @@ private:
     int hoverSeconds_ = 3;
     float hoverTimer_ = 0;
     float hoverMinY_ = 0, hoverMaxY_ = 0, hoverSpread_ = 0;
+    bool training_ = false;
+    int earningsGoal_ = 0, timeBonusPerSecond_ = 0, shots_ = 0, hits_ = 0;
+    std::vector<std::string> bonusLines_;
     float elapsed_ = 0;
     int score_ = 0;
     int currentTarget_ = -1;
@@ -389,12 +428,16 @@ public:
         if (matchTimer_ >= matchSeconds_) {
             ++matchedCount_;
             matchTimes_ += positionTime_;
+            positionTimes_.push_back(positionTime_);
             events.targetReached = true;
             if (matchedCount_ >= kPositions) status_ = MissionStatus::Succeeded;
             else nextTarget();
         }
-        if (elapsed_ >= kLessonSeconds) status_ = matchedCount_ > 0 ? MissionStatus::Succeeded : MissionStatus::Failed;
-        if (status_ == MissionStatus::Failed) failReason_ = "Zeit abgelaufen";
+        // Taking longer than the bronze limit for one position fails the lesson.
+        if (bronzeTime_ > 0 && positionTime_ > static_cast<float>(bronzeTime_)) {
+            status_ = MissionStatus::Failed;
+            failReason_ = "Zeit abgelaufen";
+        }
         hud_.progressText = std::to_string(std::min(matchedCount_ + 1, kPositions)) + " von " + std::to_string(kPositions);
         hud_.objective = skill_ == Skill::Height ? "Hoehe des Fluglehrers halten"
                          : skill_ == Skill::Heading ? "Richtung des Fluglehrers halten"
@@ -407,13 +450,15 @@ public:
         r.status = status_;
         r.record.completed = status_ == MissionStatus::Succeeded;
         float average = matchedCount_ > 0 ? matchTimes_ / static_cast<float>(matchedCount_) : 0;
-        char grade = 'F';
-        if (matchedCount_ >= kPositions && average <= static_cast<float>(goldTime_)) grade = 'A';
-        else if (matchedCount_ >= kPositions && average <= static_cast<float>(silverTime_)) grade = 'B';
-        else if (matchedCount_ >= kPositions && average <= static_cast<float>(bronzeTime_)) grade = 'C';
-        else if (matchedCount_ >= kPositions / 2) grade = 'D';
-        r.record.medal = grade == 'A' ? Medal::Gold : grade == 'B' ? Medal::Silver : grade == 'C' ? Medal::Bronze : Medal::None;
-        r.record.completed = grade != 'F';
+        // MISSION_SCRIPTS.md 3.9: each position is rated 0..2 by its time
+        // against TIMEGLD / TIMESLV; grade = floor((sum(3 - r) + 3) / 6).
+        int sum = 0;
+        for (float t : positionTimes_)
+            sum += 3 - ((t > static_cast<float>(goldTime_) ? 1 : 0) + (t > static_cast<float>(silverTime_) ? 1 : 0));
+        int g = status_ == MissionStatus::Succeeded ? (sum + 3) / 6 : 0;
+        char grade = g >= 3 ? 'A' : g == 2 ? 'B' : g == 1 ? 'C' : 'F';
+        r.record.medal = g >= 3 ? Medal::Gold : g == 2 ? Medal::Silver : g == 1 ? Medal::Bronze : Medal::None;
+        r.record.completed = g > 0;
         r.status = r.record.completed ? MissionStatus::Succeeded : MissionStatus::Failed;
         char line[64];
         std::snprintf(line, sizeof line, "Positionen getroffen: %d", matchedCount_);
@@ -425,8 +470,9 @@ public:
     }
 
 private:
-    static constexpr int kPositions = 10;
-    static constexpr float kLessonSeconds = 120.0f;
+    static constexpr int kPositions = 6;
+    static constexpr float kLessonSeconds = 600.0f; // display only
+    std::vector<float> positionTimes_;
 
     void nextTarget() {
         positionTime_ = 0;
@@ -496,7 +542,165 @@ private:
     std::mt19937 rng_{std::random_device{}()};
 };
 
+/// sla1/sla2 "goalpost to goalpost": fly through the two goals alternately
+/// until the countdown (start pad p3 seconds, 90) runs out; 500 points per goal.
+class GoalpostMission : public Mission {
+public:
+    explicit GoalpostMission(World& world) {
+        const LevelData& level = world.level();
+        hud_.title = std::string(missionKindName(world.info().kind)) + " " + std::to_string(world.info().number);
+        for (const auto& t : level.texts)
+            if (t.name.starts_with("TXT_MISSION")) hud_.briefing.push_back(t.text);
+        for (size_t i = 0; i < world.objects().size(); ++i) {
+            const WorldObject& o = world.objects()[i];
+            if (o.placement.script == "CODE_GOALPOST") goals_.push_back(static_cast<int>(i));
+            if (o.placement.script == "CODE_LANDING" && (o.placement.params[5] & 0xFF) == 0 && o.placement.params[3] > 0)
+                remaining_ = static_cast<float>(o.placement.params[3]);
+        }
+    }
+
+    MissionEvents update(World& world, const HeliState& heli, float dt) override {
+        MissionEvents events;
+        if (status_ != MissionStatus::Running || goals_.empty()) return events;
+        elapsed_ += dt;
+        tripTime_ += dt;
+        remaining_ -= dt;
+        hud_.timeSeconds = std::max(remaining_, 0.0f);
+        const WorldObject& goal = world.objects()[static_cast<size_t>(goals_[static_cast<size_t>(next_)])];
+        // Side of the goal plane (object's local Z axis); a goal is a sign
+        // change while between the posts.
+        // The goal plane is perpendicular to the thin horizontal axis of
+        // the goal model; a goal is a change of side while inside the
+        // model's extent along the other axis (posts) and below its top.
+        Vec3 local = goal.rotation.transposed() * (heli.position - goal.position) * (1.0f / kModelScale);
+        Vec3 lo = goal.entity ? goal.entity->meshes.front().boundsMin : Vec3{-800, -11500, -6500};
+        Vec3 hi = goal.entity ? goal.entity->meshes.front().boundsMax : Vec3{800, 0, 0};
+        bool planeIsX = (hi.x - lo.x) < (hi.z - lo.z);
+        float across = planeIsX ? local.x - (lo.x + hi.x) * 0.5f : local.z - (lo.z + hi.z) * 0.5f;
+        float along = planeIsX ? local.z : local.x;
+        float alongLo = planeIsX ? lo.z : lo.x, alongHi = planeIsX ? hi.z : hi.x;
+        int side = across >= 0 ? 1 : -1;
+        bool between = along > alongLo && along < alongHi && local.y > lo.y;
+        if (lastSide_ != 0 && side != lastSide_ && between) {
+            ++trips_;
+            score_ += 500;
+            bestTrip_ = bestTrip_ == 0 ? tripTime_ : std::min(bestTrip_, tripTime_);
+            tripTime_ = 0;
+            next_ = (next_ + 1) % static_cast<int>(goals_.size());
+            lastSide_ = 0;
+            events.targetReached = true;
+            events.message = "Tor!";
+        } else {
+            lastSide_ = side;
+        }
+        for (auto& o : world.objects()) o.isTarget = false;
+        world.objects()[static_cast<size_t>(goals_[static_cast<size_t>(next_)])].isTarget = true;
+        hud_.hasMarker = true;
+        hud_.markerPosition = world.objects()[static_cast<size_t>(goals_[static_cast<size_t>(next_)])].position;
+        hud_.objective = "Von Tor zu Tor fliegen";
+        hud_.progressText = std::to_string(trips_) + " Tore";
+        hud_.score = score_;
+        if (remaining_ <= 0) status_ = trips_ > 0 ? MissionStatus::Succeeded : MissionStatus::Failed;
+        if (status_ == MissionStatus::Failed) failReason_ = "Kein Tor in der Zeit";
+        return events;
+    }
+
+    MissionResult result() const override {
+        MissionResult r;
+        r.status = status_;
+        r.record.completed = status_ == MissionStatus::Succeeded;
+        r.record.bestScore = score_;
+        // Medal thresholds are not in the data; chosen from the course length.
+        r.record.medal = trips_ >= 10 ? Medal::Gold : trips_ >= 6 ? Medal::Silver : trips_ >= 3 ? Medal::Bronze : Medal::None;
+        r.summary.push_back("Tore: " + std::to_string(trips_));
+        char line[64];
+        std::snprintf(line, sizeof line, "Bestzeit: %.1f s", static_cast<double>(bestTrip_));
+        if (trips_ > 0) r.summary.push_back(line);
+        r.summary.push_back("Punkte: " + std::to_string(score_));
+        return r;
+    }
+
+private:
+    std::vector<int> goals_;
+    int next_ = 0, lastSide_ = 0, trips_ = 0, score_ = 0;
+    float remaining_ = 90, elapsed_ = 0, tripTime_ = 0, bestTrip_ = 0;
+};
+
+/// Lesson 10 "hit the broad side of a barn": fly into the barn wall as close
+/// to the bull's eye as possible. Score (75 - D/4)^2 * speed factor with the
+/// distance D (capped at 300) between impact and mark (MISSION_SCRIPTS.md 3.10).
+class BarnMission : public Mission {
+public:
+    BarnMission(World& world, int barn, int bullseye) : barn_(barn), bullseye_(bullseye) {
+        hud_.title = "Flugschule 10";
+        for (const auto& t : world.level().texts)
+            if (t.name.starts_with("TXT_MISSION")) hud_.briefing.push_back(t.text);
+        hud_.objective = "Triff das Scheunentor!";
+    }
+
+    MissionEvents update(World& world, const HeliState& heli, float dt) override {
+        MissionEvents events;
+        if (status_ != MissionStatus::Running) return events;
+        hud_.timeSeconds += dt;
+        const WorldObject& barn = world.objects()[static_cast<size_t>(barn_)];
+        const WorldObject& mark = world.objects()[static_cast<size_t>(bullseye_)];
+        hud_.hasMarker = true;
+        hud_.markerPosition = mark.position;
+        if (!barn.entity || barn.entity->meshes.empty()) return events;
+        const Mesh& m = barn.entity->meshes.front();
+        Vec3 local = barn.rotation.transposed() * (heli.position - barn.position) * (1.0f / kModelScale);
+        const float margin = 120.0f / kModelScale;
+        bool inside = local.x > m.boundsMin.x - margin && local.x < m.boundsMax.x + margin && local.y > m.boundsMin.y - margin &&
+                      local.y < m.boundsMax.y + margin && local.z > m.boundsMin.z - margin && local.z < m.boundsMax.z + margin;
+        if (!inside) return events;
+        distance_ = std::min(length(heli.position - mark.position), 300.0f);
+        speed_ = length(heli.velocity);
+        float speedFactor = std::clamp(speed_ / 10.0f, 0.5f, 2.0f); // exact factor unknown
+        float base = 75.0f - distance_ / 4.0f;
+        score_ = static_cast<int>(base * base * speedFactor);
+        events.message = distance_ < 50 ? "VOLLTREFFER!" : distance_ < 150 ? "Fast ein Volltreffer!" : "Naechstes Mal!";
+        status_ = MissionStatus::Succeeded;
+        return events;
+    }
+
+    void onCrash() override {} // hitting the barn is the goal
+
+    MissionResult result() const override {
+        MissionResult r;
+        r.status = status_;
+        r.record.completed = status_ == MissionStatus::Succeeded;
+        r.record.bestScore = score_;
+        r.record.medal = !r.record.completed ? Medal::None
+                         : distance_ < 50    ? Medal::Gold
+                         : distance_ < 150   ? Medal::Silver
+                         : distance_ < 310   ? Medal::Bronze
+                                             : Medal::None;
+        char line[64];
+        std::snprintf(line, sizeof line, "Entfernung: %.0f", static_cast<double>(distance_));
+        r.summary.push_back(line);
+        std::snprintf(line, sizeof line, "Geschwindigkeit: %.1f", static_cast<double>(speed_));
+        r.summary.push_back(line);
+        r.summary.push_back("Punkte: " + std::to_string(score_));
+        return r;
+    }
+
+private:
+    int barn_, bullseye_;
+    float distance_ = 0, speed_ = 0;
+    int score_ = 0;
+};
+
 std::unique_ptr<Mission> createMission(World& world) {
+    {
+        int barn = -1, mark = -1;
+        for (size_t i = 0; i < world.objects().size(); ++i) {
+            if (world.objects()[i].placement.script == "CODE_NEWBARN") barn = static_cast<int>(i);
+            if (world.objects()[i].placement.script == "CODE_BULLSEYE") mark = static_cast<int>(i);
+        }
+        if (barn >= 0 && mark >= 0) return std::make_unique<BarnMission>(world, barn, mark);
+    }
+    for (const auto& o : world.objects())
+        if (o.placement.script == "CODE_GOALPOST") return std::make_unique<GoalpostMission>(world);
     const auto& objects = world.objects();
     for (size_t i = 0; i < objects.size(); ++i) {
         const std::string& s = objects[i].placement.script;

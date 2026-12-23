@@ -25,7 +25,9 @@ bool isObstacleScript(const std::string& script) {
 
 /// Objects that are pure markers and never drawn.
 bool isInvisibleMarker(const ObjectPlacement& p) {
-    return p.entityName == "ENT_NODE" || p.script == "CODE_MARK" || p.script.starts_with("CODE_IBOX");
+    // impact marks / aimer of the barn lesson appear only on a hit
+    return p.entityName == "ENT_NODE" || p.script == "CODE_MARK" || p.script.starts_with("CODE_IBOX") ||
+           p.script.starts_with("CODE_HIT") || p.script == "CODE_AIMER";
 }
 
 } // namespace

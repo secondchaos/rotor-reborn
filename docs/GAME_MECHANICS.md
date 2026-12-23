@@ -56,4 +56,5 @@ behaviour families:
   approximated (e.g. landing scores "high-speed landings", slalom "trips in
   90 seconds", the barn lesson, the training grades A–F). These are being
   refined level by level.
-* Not yet implemented from the script analysis: fuel model of the start pad, unused-fuel/time/shooting bonuses, goal-post trips and countdown (sla1/2), stunt combo multiplier, animal targets with several hits, barn score formula.
+* Implemented: lesson grades (6 positions, rating vs TIMEGLD/TIMESLV, grade formula), lesson time limits, start pad time bonus, shooting accuracy bonus, EARNINGS_GOAL, goal-post trips with countdown (sla1/2), barn score.
+* Not implemented: fuel model and unused-fuel bonus (consumption function unknown), stunt combo multiplier, animal targets with several hits, post hits. Goal-post medal thresholds (10/6/3 trips) and the barn speed factor are own choices.
