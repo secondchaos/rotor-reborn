@@ -142,7 +142,12 @@ void GameSession::restart() {
     resultSubmitted_ = false;
     shots_.clear();
     shotVelocities_.clear();
-    ctx().input->resetThrottle(0.0f);
+    // Levels that start in the air begin with a spinning rotor and the
+    // keyboard throttle near hover; on the ground everything starts idle.
+    const HeliState& start = physics_.state();
+    bool airborne = start.position.y + physics_.geometry.skidHeight < world_->groundHeight(start.position.x, start.position.z) - 50;
+    if (airborne) physics_.mutableState().engineRpm = physics_.params.engineMaxRpm * 0.8f;
+    ctx().input->resetThrottle(airborne ? 0.76f : 0.0f);
     if (audio_) audio_->onRestart();
     // Skip the briefing when there is nothing to read.
     if (mission_->hud().briefing.empty()) phase_ = Phase::Countdown;
@@ -435,6 +440,27 @@ void GameSession::renderScene() {
     r.flushDebugLines();
 }
 
+const SpriteDef* GameSession::findSprite(const std::string& name) const {
+    for (const auto& s : world_->level().sprites)
+        if (s.name == name) return &s;
+    return nullptr;
+}
+
+bool GameSession::drawSprite(const std::string& name, float x, float y, float alpha) {
+    const SpriteDef* s = findSprite(name);
+    if (!s) return false;
+    float px = x >= 0 ? x : static_cast<float>(s->x);
+    float py = y >= 0 ? y : static_cast<float>(s->y) * 2.0f;
+    HudRenderer& hud = *ctx().hud;
+    const GpuTexture* t = hud.textures().find(s->texture);
+    if (!t) return false;
+    float tw = static_cast<float>(t->width), th = static_cast<float>(t->height);
+    hud.drawImageUv(t->id, px, py, static_cast<float>(s->width), static_cast<float>(s->height) * 2.0f,
+                    static_cast<float>(s->u0) / tw, static_cast<float>(s->v0) / th, static_cast<float>(s->u1 + 1) / tw,
+                    static_cast<float>(s->v1 + 1) / th, {1, 1, 1, alpha});
+    return true;
+}
+
 void GameSession::renderHud() {
     HudRenderer& hud = *ctx().hud;
     const MissionHud& h = mission_->hud();
@@ -454,23 +480,46 @@ void GameSession::renderHud() {
             text(line, 320, y, white, Align::Center, 0.8f);
             y += 30;
         }
-        text("X = Start      Dreieck = Zurueck", 320, 350, yellow, Align::Center, 0.7f);
+        if (drawSprite("SPR_X_BUTTON", 230, 348)) text("Start", 262, 350, yellow, Align::Left, 0.7f);
+        else text("X = Start", 260, 350, yellow, Align::Center, 0.7f);
+        text("Dreieck = Zurueck", 470, 350, yellow, Align::Center, 0.7f);
     } else {
         // clock and objective (top), status line (bottom)
         text(formatClock(h.timeSeconds), 620, 20, white, Align::Right);
         text(h.objective, 20, 20, white, Align::Left, 0.7f);
         if (!h.progressText.empty()) text(h.progressText, 20, 50, yellow, Align::Left, 0.8f);
         if (h.score > 0) text(std::to_string(h.score), 620, 50, yellow, Align::Right, 0.8f);
-        std::string modeText = s.mode == FlightMode::Stunt ? "STUNT" : "";
-        if (s.autoLevel) modeText += modeText.empty() ? "AUTO" : "  AUTO";
-        text(modeText, 20, 440, yellow, Align::Left, 0.7f);
+        // Camera icon of the original (bottom left).
+        switch (camera_.mode()) {
+        case CameraMode::WalkingPilot: drawSprite("SPR_WALK_CAM"); break;
+        case CameraMode::StandingPilot: drawSprite("SPR_STATCAM"); break;
+        case CameraMode::LooseFollow:
+            drawSprite("SPR_CAM_COPTER");
+            drawSprite("SPR_CHASECAM_SMOOTH");
+            break;
+        case CameraMode::CloseChase:
+            drawSprite("SPR_CAM_COPTER");
+            drawSprite("SPR_CHASECAM");
+            break;
+        default: break;
+        }
+        if (s.mode == FlightMode::Stunt) drawSprite("SPR_STUNTMOD", 540, 380, 0.9f);
+        if (!s.autoLevel) text("AUTO-LEVEL AUS", 20, 440, yellow, Align::Left, 0.55f);
         // throttle bar
         hud.fillRect(600, 300, 16, 130, {0, 0, 0, 0.5f});
         float t = s.throttle;
         hud.fillRect(602, 302 + 126 * (1 - t), 12, 126 * t, {0.3f, 0.9f, 0.3f, 0.9f});
         if (h.hoverProgress >= 0) {
-            hud.fillRect(220, 400, 200, 14, {0, 0, 0, 0.5f});
-            hud.fillRect(222, 402, 196 * h.hoverProgress, 10, {1, 0.8f, 0.2f, 1});
+            // Original hover gauge: pole with a helicopter climbing up while
+            // the hover time runs; falls back to a bar in other levels.
+            const SpriteDef* pole = findSprite("SPR_HOVPOL");
+            if (pole && drawSprite("SPR_HOVPOL", 560, 140)) {
+                float top = 140, height = static_cast<float>(pole->height) * 2.0f;
+                drawSprite("SPR_HOVCOP", 541, top + height * (1.0f - h.hoverProgress) - 12);
+            } else {
+                hud.fillRect(220, 400, 200, 14, {0, 0, 0, 0.5f});
+                hud.fillRect(222, 402, 196 * h.hoverProgress, 10, {1, 0.8f, 0.2f, 1});
+            }
         }
     }
     if (phase_ == Phase::Countdown) text(phaseFrames_ < kCountdownFrames / 2 ? "FERTIG?" : "LOS!", 320, 200, yellow, Align::Center, 1.5f);

@@ -29,7 +29,8 @@ struct Objective {
     float halfHeight;  ///< vertical extent (pass-through/pop)
     bool done = false;
     int points = 0;
-    int order = 0; ///< course position (checkpoints, gates)
+    int order = 0; ///< course position (checkpoints, gates, landing pads)
+    int phase = 0; ///< 0 = main targets, 1 = landing pads afterwards
 };
 
 /// Horizontal radius of an object's first mesh in world units.
@@ -84,8 +85,8 @@ public:
         shooting_ = level.var("SHOOTING") != 0;
 
         auto& objects = world.objects();
-        int startPad = -1;
         bool ordered = false;
+        std::vector<Objective> landings;
         for (size_t i = 0; i < objects.size(); ++i) {
             const WorldObject& o = objects[i];
             const std::string& s = o.placement.script;
@@ -95,20 +96,18 @@ public:
                 obj.center = o.position;
                 obj.points = o.placement.params[3];
             } else if (isLandScript(s)) {
-                // The first landing pad is where the helicopter starts.
+                // Landing pad parameter 5: low byte 0 = start pad, 1.. =
+                // order in which the pads have to be landed on (after all
+                // other targets); parameter 2 = points for the landing.
+                int order = o.placement.params[5] & 0xFF;
+                if (order == 0) continue;
                 obj.kind = ObjectiveKind::Land;
                 obj.center = o.position;
-                bool isStart = startPad < 0 && length(Vec3{o.position.x - world.startPosition().x, 0,
-                                                            o.position.z - world.startPosition().z}) < obj.radius;
-                if (isStart) {
-                    startPad = static_cast<int>(i);
-                    continue;
-                }
-                if (o.placement.entityName == "ENT_HPADEND") {
-                    endPad_ = obj;
-                    hasEndPad_ = true;
-                    continue;
-                }
+                obj.order = order;
+                obj.phase = 1;
+                obj.points = o.placement.params[2];
+                landings.push_back(obj);
+                continue;
             } else if (isPassScript(s)) {
                 obj.kind = ObjectiveKind::PassThrough;
                 // Checkpoints and gates carry their position in the course.
@@ -136,7 +135,9 @@ public:
             std::shuffle(objectives_.begin(), objectives_.end(), rng);
             sequential_ = true;
         }
-        if (objectives_.empty() && !hasEndPad_) freeFlight_ = true;
+        std::stable_sort(landings.begin(), landings.end(), [](const Objective& a, const Objective& b) { return a.order < b.order; });
+        objectives_.insert(objectives_.end(), landings.begin(), landings.end());
+        if (objectives_.empty()) freeFlight_ = true;
         hud_.objective = describeObjective();
         hud_.timeLimitSeconds = static_cast<float>(bronzeTime_);
     }
@@ -151,7 +152,7 @@ public:
         bool allDone = true;
         for (auto& obj : objectives_) {
             if (obj.done) continue;
-            if (sequential_ && &obj != firstOpen()) {
+            if (!isAvailable(obj)) {
                 allDone = false;
                 continue;
             }
@@ -171,14 +172,8 @@ public:
         hud_.progressText = objectives_.empty() ? "" : std::to_string(done) + " / " + std::to_string(objectives_.size());
         hud_.score = score_;
 
-        if (allDone && !freeFlight_) {
-            if (hasEndPad_ && !endPad_.done) {
-                if (checkObjective(endPad_, heli, dt)) endPad_.done = true;
-            } else {
-                status_ = MissionStatus::Succeeded;
-            }
-        }
-        updateMarker(allDone);
+        if (allDone && !freeFlight_) status_ = MissionStatus::Succeeded;
+        updateMarker();
         // Target markers (mist columns, arrows) on the current target.
         for (auto& o : world.objects()) o.isTarget = false;
         if (currentTarget_ >= 0) world.objects()[static_cast<size_t>(currentTarget_)].isTarget = true;
@@ -217,10 +212,17 @@ public:
     }
 
 private:
-    Objective* firstOpen() {
-        for (auto& o : objectives_)
-            if (!o.done) return &o;
-        return nullptr;
+    /// A target can be completed once all targets of earlier phases are done;
+    /// in sequential phases (hover pads, courses, landing pads) only the
+    /// first open one.
+    bool isAvailable(const Objective& obj) const {
+        for (const auto& other : objectives_) {
+            if (&other == &obj) return true;
+            if (other.done) continue;
+            if (other.phase < obj.phase) return false;
+            if (other.phase == obj.phase && (obj.phase > 0 || sequential_)) return false;
+        }
+        return true;
     }
 
     bool checkObjective(const Objective& obj, const HeliState& heli, float dt) {
@@ -245,16 +247,14 @@ private:
         return false;
     }
 
-    void updateMarker(bool allDone) {
+    void updateMarker() {
         hud_.hasMarker = false;
         const Objective* target = nullptr;
-        if (allDone && hasEndPad_ && !endPad_.done) target = &endPad_;
-        else
-            for (const auto& o : objectives_)
-                if (!o.done) {
-                    target = &o;
-                    break;
-                }
+        for (const auto& o : objectives_)
+            if (!o.done && isAvailable(o)) {
+                target = &o;
+                break;
+            }
         currentTarget_ = -1;
         if (target) {
             hud_.hasMarker = true;
@@ -271,7 +271,7 @@ private:
                 next = &o;
                 break;
             }
-        if (!next) return hasEndPad_ ? "Auf dem Zielfeld landen" : "Geschafft!";
+        if (!next) return "Geschafft!";
         switch (next->kind) {
         case ObjectiveKind::Hover: return "3 Sekunden ueber dem Feld schweben";
         case ObjectiveKind::Land: return "Auf dem Landefeld landen";
@@ -283,8 +283,6 @@ private:
     }
 
     std::vector<Objective> objectives_;
-    Objective endPad_{ObjectiveKind::Land, -1, {}, 0, 0};
-    bool hasEndPad_ = false;
     bool sequential_ = false;
     bool freeFlight_ = false;
     bool shooting_ = false;
