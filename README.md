@@ -13,10 +13,13 @@ A native Linux reimplementation of the PlayStation game **R/C Stunt Copter**
 
 ## Status
 
-Early but playable: all 46 levels load and render with the original
-textures and models, the helicopter flies with a flight model reconstructed
-from the original game, the camera modes of the original are implemented, and
-the full controller configuration works. See [docs/PROGRESS.md](docs/PROGRESS.md).
+Playable from start to finish in single player: all 46 levels (flight
+school, missions, fun flight) with the original textures, models, sounds and
+music; flight model reconstructed from the original and checked against
+measurements of the running game; original camera modes; mission rules,
+scoring and medals after an analysis of the original level scripts; full
+controller configuration. Some details are approximations, see
+[docs/PROGRESS.md](docs/PROGRESS.md) and [docs/GAME_MECHANICS.md](docs/GAME_MECHANICS.md).
 
 ## Building
 

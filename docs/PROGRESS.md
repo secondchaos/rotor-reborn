@@ -1,6 +1,6 @@
 # Progress
 
-## Overall: ~72 %
+## Overall: ~85 % (feature complete for single player; refinement items below)
 
 ### Done
 - Disc analysis: ISO-9660, DATA.CAT catalog, WAD container and record types
@@ -30,13 +30,14 @@
 - Tests: 39 unit/integration tests; ASan/UBSan clean; all 46 levels run
 - Install rules, desktop entry, `run.sh`
 
+- Fuel model with gauge and bonus (approximated consumption), multi-hit animal targets
 - Emulator measurements (docs/ORIGINAL_MEASUREMENTS.md) confirm 25 Hz, x^4
   curve, drags, engine; quantised cyclic and always-on auto level adopted
 - Mission script analysis (docs/MISSION_SCRIPTS.md): hover/landing/ring
   scoring, lesson grades, bonuses, earnings goal, goal posts, barn
 
 ### Open
-- Fuel model, stunt combo multiplier, multi-hit animal targets, post hits
+- Stunt combo multiplier, goal-post hits
 - Object animations driven by scripts (birds, tractor, rotating parts)
 - Attract mode / demo replay, 2-player mode of the original
 - Physics tuning once measurements are available
