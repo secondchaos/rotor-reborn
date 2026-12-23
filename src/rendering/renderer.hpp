@@ -46,6 +46,8 @@ public:
     /// Draws one mesh with the given model matrix (world units).
     void drawMesh(const Mesh& mesh, const Mat4& model, float alpha = 1.0f);
     void drawEntity(const Entity& entity, const Mat4& model);
+    /// Draws a mesh with its colors multiplied by `tint`.
+    void drawMeshTinted(const Mesh& mesh, const Mat4& model, const Vec3& tint);
     /// Draws a mesh as a flat translucent silhouette (helicopter shadow).
     void drawSilhouette(const Mesh& mesh, const Mat4& model, const Vec3& color, float alpha);
     /// Draws an untextured, flat shaded shadow-like quad list etc.
@@ -79,6 +81,7 @@ private:
     GLuint lineVao_ = 0, lineVbo_ = 0;
     GLuint dynamicVao_ = 0, dynamicVbo_ = 0;
     Vec3 solidColor_;
+    Vec3 tint_{1, 1, 1};
     float solidAlpha_ = 0;
 };
 

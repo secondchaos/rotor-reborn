@@ -19,7 +19,7 @@ std::string formatSeconds(float seconds) {
     return buffer;
 }
 
-enum class ObjectiveKind { Hover, Land, PassThrough, Pop };
+enum class ObjectiveKind { Hover, Land, PassThrough, Pop, Paint };
 
 struct Objective {
     ObjectiveKind kind;
@@ -118,6 +118,8 @@ public:
                 }
             } else if (isPopScript(s)) {
                 obj.kind = ObjectiveKind::Pop;
+            } else if (s == "CODE_TRNTILE") {
+                obj.kind = ObjectiveKind::Paint; // lesson 4: uncover the tiles
             } else {
                 continue;
             }
@@ -237,6 +239,8 @@ private:
         case ObjectiveKind::PassThrough:
         case ObjectiveKind::Pop:
             return horizontal < obj.radius && std::fabs(d.y) < obj.halfHeight + 60;
+        case ObjectiveKind::Paint:
+            return std::fabs(d.x) < obj.radius * 0.7f && std::fabs(d.z) < obj.radius * 0.7f;
         }
         return false;
     }
@@ -272,6 +276,7 @@ private:
         case ObjectiveKind::Hover: return "3 Sekunden ueber dem Feld schweben";
         case ObjectiveKind::Land: return "Auf dem Landefeld landen";
         case ObjectiveKind::PassThrough: return "Durch alle Tore fliegen";
+        case ObjectiveKind::Paint: return "Ueber alle Felder fliegen";
         case ObjectiveKind::Pop: return shooting_ ? "Alle Ziele abschiessen" : "Alle Ballons zerplatzen";
         }
         return "";
@@ -315,6 +320,163 @@ MissionResult Mission::result() const {
     return r;
 }
 
-std::unique_ptr<Mission> createMission(World& world) { return std::make_unique<ObjectiveMission>(world); }
+/// Flight school lessons 1-3: the instructor helicopter takes a position
+/// (height, heading or tilt) and the student has to match it for a moment.
+/// Ten positions within two minutes; the grade depends on the average time
+/// per position (TIMEGLD / TIMESLV / TIMEBRZ seconds -> A / B / C).
+class InstructorMission : public Mission {
+public:
+    enum class Skill { Height, Heading, Tilt };
+
+    InstructorMission(World& world, int instructorIndex, Skill skill) : instructor_(instructorIndex), skill_(skill) {
+        const LevelData& level = world.level();
+        hud_.title = "Flugschule " + std::to_string(world.info().number);
+        for (const auto& t : level.texts)
+            if (t.name.starts_with("TXT_MISSION")) hud_.briefing.push_back(t.text);
+        if (hud_.briefing.empty()) hud_.briefing.push_back("Fliege die Position des Fluglehrers nach.");
+        setTimeLimits(level.var("TIMEGLD", 10), level.var("TIMESLV", 20), level.var("TIMEBRZ", 30));
+        matchRange_ = static_cast<float>(level.var("HOVER_MATCH_RANGE", 24));
+        matchSeconds_ = static_cast<float>(std::max(1, level.var("HOVER_MATCH_SECS", 1)));
+        const WorldObject& o = world.objects()[static_cast<size_t>(instructor_)];
+        basePosition_ = o.basePosition;
+        groundY_ = world.groundHeight(o.basePosition.x, o.basePosition.z);
+        ceilingY_ = static_cast<float>(level.var("MAX_CHOP_HEIGHT", 500));
+        nextTarget();
+        hud_.timeLimitSeconds = kLessonSeconds;
+    }
+
+    MissionEvents update(World& world, const HeliState& heli, float dt) override {
+        MissionEvents events;
+        WorldObject& instructor = world.objects()[static_cast<size_t>(instructor_)];
+        animateInstructor(instructor, dt);
+        if (status_ != MissionStatus::Running) return events;
+        elapsed_ += dt;
+        positionTime_ += dt;
+        hud_.timeSeconds = elapsed_;
+
+        bool matched = isMatched(instructor, heli);
+        matchTimer_ = matched ? matchTimer_ + dt : 0;
+        hud_.hoverProgress = matched ? std::min(matchTimer_ / matchSeconds_, 1.0f) : -1;
+        if (matchTimer_ >= matchSeconds_) {
+            ++matchedCount_;
+            matchTimes_ += positionTime_;
+            events.targetReached = true;
+            if (matchedCount_ >= kPositions) status_ = MissionStatus::Succeeded;
+            else nextTarget();
+        }
+        if (elapsed_ >= kLessonSeconds) status_ = matchedCount_ > 0 ? MissionStatus::Succeeded : MissionStatus::Failed;
+        if (status_ == MissionStatus::Failed) failReason_ = "Zeit abgelaufen";
+        hud_.progressText = std::to_string(std::min(matchedCount_ + 1, kPositions)) + " von " + std::to_string(kPositions);
+        hud_.objective = skill_ == Skill::Height ? "Hoehe des Fluglehrers halten"
+                         : skill_ == Skill::Heading ? "Richtung des Fluglehrers halten"
+                                                    : "Neigung des Fluglehrers halten";
+        return events;
+    }
+
+    MissionResult result() const override {
+        MissionResult r;
+        r.status = status_;
+        r.record.completed = status_ == MissionStatus::Succeeded;
+        float average = matchedCount_ > 0 ? matchTimes_ / static_cast<float>(matchedCount_) : 0;
+        char grade = 'F';
+        if (matchedCount_ >= kPositions && average <= static_cast<float>(goldTime_)) grade = 'A';
+        else if (matchedCount_ >= kPositions && average <= static_cast<float>(silverTime_)) grade = 'B';
+        else if (matchedCount_ >= kPositions && average <= static_cast<float>(bronzeTime_)) grade = 'C';
+        else if (matchedCount_ >= kPositions / 2) grade = 'D';
+        r.record.medal = grade == 'A' ? Medal::Gold : grade == 'B' ? Medal::Silver : grade == 'C' ? Medal::Bronze : Medal::None;
+        r.record.completed = grade != 'F';
+        r.status = r.record.completed ? MissionStatus::Succeeded : MissionStatus::Failed;
+        char line[64];
+        std::snprintf(line, sizeof line, "Positionen getroffen: %d", matchedCount_);
+        r.summary.push_back(line);
+        std::snprintf(line, sizeof line, "Durchschnitt pro Position: %.1f s", static_cast<double>(average));
+        r.summary.push_back(line);
+        r.summary.push_back(std::string("Note: ") + grade);
+        return r;
+    }
+
+private:
+    static constexpr int kPositions = 10;
+    static constexpr float kLessonSeconds = 120.0f;
+
+    void nextTarget() {
+        positionTime_ = 0;
+        matchTimer_ = 0;
+        std::uniform_real_distribution<float> unit(0.0f, 1.0f);
+        switch (skill_) {
+        case Skill::Height: {
+            // between just above the ground and the lesson ceiling
+            float low = groundY_ - 120.0f, high = std::max(ceilingY_ + 40.0f, groundY_ - 300.0f);
+            float y;
+            do y = high + (low - high) * unit(rng_);
+            while (std::fabs(y - targetY_) < 60.0f);
+            targetY_ = y;
+            break;
+        }
+        case Skill::Heading: {
+            float h;
+            do h = (unit(rng_) * 2.0f - 1.0f) * kPi;
+            while (std::fabs(wrapAngle(h - targetHeading_)) < 0.6f);
+            targetHeading_ = h;
+            break;
+        }
+        case Skill::Tilt:
+            targetPitch_ = (unit(rng_) * 2.0f - 1.0f) * 0.35f;
+            targetRoll_ = (unit(rng_) * 2.0f - 1.0f) * 0.35f;
+            break;
+        }
+    }
+
+    void animateInstructor(WorldObject& o, float dt) {
+        float k = std::min(1.0f, dt * 2.0f);
+        if (skill_ == Skill::Height) o.position.y += (targetY_ - o.position.y) * k;
+        else o.position.y = basePosition_.y;
+        heading_ += wrapAngle(targetHeading_ - heading_) * (skill_ == Skill::Heading ? k : 0.0f);
+        pitch_ += (targetPitch_ - pitch_) * k;
+        roll_ += (targetRoll_ - roll_) * k;
+        o.rotation = Mat3::rotationY(heading_) * Mat3::rotationX(skill_ == Skill::Tilt ? pitch_ : 0.0f) *
+                     Mat3::rotationZ(skill_ == Skill::Tilt ? roll_ : 0.0f);
+    }
+
+    bool isMatched(const WorldObject& instructor, const HeliState& heli) const {
+        switch (skill_) {
+        case Skill::Height: return std::fabs(heli.position.y - instructor.position.y) < matchRange_;
+        case Skill::Heading: {
+            Vec3 f = heli.orientation.column(2);
+            float heading = std::atan2(f.x, f.z);
+            return std::fabs(wrapAngle(heading - heading_)) < 0.14f && std::fabs(wrapAngle(heading_ - targetHeading_)) < 0.05f;
+        }
+        case Skill::Tilt: {
+            Vec3 up = heli.orientation * Vec3{0, -1, 0};
+            Vec3 want = instructor.rotation * Vec3{0, -1, 0};
+            return dot(up, want) > std::cos(0.12f) && std::fabs(targetPitch_ - pitch_) < 0.02f;
+        }
+        }
+        return false;
+    }
+
+    int instructor_;
+    Skill skill_;
+    Vec3 basePosition_;
+    float groundY_ = 800, ceilingY_ = 500;
+    float matchRange_ = 24, matchSeconds_ = 1;
+    float targetY_ = 700, targetHeading_ = 0, targetPitch_ = 0, targetRoll_ = 0;
+    float heading_ = 0, pitch_ = 0, roll_ = 0;
+    float elapsed_ = 0, positionTime_ = 0, matchTimer_ = 0, matchTimes_ = 0;
+    int matchedCount_ = 0;
+    std::mt19937 rng_{std::random_device{}()};
+};
+
+std::unique_ptr<Mission> createMission(World& world) {
+    const auto& objects = world.objects();
+    for (size_t i = 0; i < objects.size(); ++i) {
+        const std::string& s = objects[i].placement.script;
+        int index = static_cast<int>(i);
+        if (s == "CODE_TRAIN_1") return std::make_unique<InstructorMission>(world, index, InstructorMission::Skill::Height);
+        if (s == "CODE_TRAIN_2") return std::make_unique<InstructorMission>(world, index, InstructorMission::Skill::Heading);
+        if (s == "CODE_TRAIN_3") return std::make_unique<InstructorMission>(world, index, InstructorMission::Skill::Tilt);
+    }
+    return std::make_unique<ObjectiveMission>(world);
+}
 
 } // namespace rcsc

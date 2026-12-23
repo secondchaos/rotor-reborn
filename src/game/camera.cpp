@@ -97,13 +97,18 @@ void FlightCamera::updateLookTarget(const Vec3& heli) {
         return;
     }
     Vec3 target = mode_ == CameraMode::Final ? settings.finalTarget : heli;
-    Vec3 e = (target - lookTarget_) / 4.0f;
+    Vec3 e = target - lookTarget_;
     if (mode_ != CameraMode::Final) {
+        // Small movements inside the dead-band do not move the view, larger
+        // ones are followed with a quarter of the remaining error per frame.
+        // (The analysis left open whether the dead-band applies before or
+        // after the division; applying it to the error keeps the helicopter
+        // framed, see CAMERA_AND_INPUT.md 3.5.)
         e.x = applyDeadband(e.x, kTargetDeadbandXZ);
         e.y = applyDeadband(e.y, kTargetDeadbandY);
         e.z = applyDeadband(e.z, kTargetDeadbandXZ);
     }
-    lookTarget_ += e;
+    lookTarget_ += e / 4.0f;
 }
 
 void FlightCamera::update(const Vec3& heli, const Vec3& heliForward, int sideStep, const GroundFunction& ground) {

@@ -408,7 +408,12 @@ void GameSession::renderScene() {
         vs.isTarget = o.isTarget && phase_ == Phase::Flying;
         vs.popping = o.popTime >= 0;
         vs.number = o.number;
-        for (const Mesh* mesh : visibleMeshes(o.visual, vs)) r.drawMesh(*mesh, m);
+        // Lesson 4: tiles stay red until the helicopter flew over them.
+        bool covered = o.placement.script == "CODE_TRNTILE" && o.state == 0;
+        for (const Mesh* mesh : visibleMeshes(o.visual, vs)) {
+            if (covered) r.drawMeshTinted(*mesh, m, {1.4f, 0.35f, 0.35f});
+            else r.drawMesh(*mesh, m);
+        }
     }
     const HeliState& s = physics_.state();
     Vec3 heliPosition = lerp(previousHeliPosition_, s.position, t);
@@ -521,6 +526,9 @@ void GameSession::renderDebugOverlay() {
     std::snprintf(buffer, sizeof buffer, "cam %d at %.0f %.0f %.0f", static_cast<int>(camera_.mode()),
                   static_cast<double>(camera_.position().x), static_cast<double>(camera_.position().y),
                   static_cast<double>(camera_.position().z));
+    line(buffer);
+    std::snprintf(buffer, sizeof buffer, "look %.0f %.0f %.0f", static_cast<double>(camera_.lookTarget().x),
+                  static_cast<double>(camera_.lookTarget().y), static_cast<double>(camera_.lookTarget().z));
     line(buffer);
 }
 

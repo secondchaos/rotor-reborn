@@ -29,6 +29,7 @@ in vec4 vColor;
 uniform sampler2D uTexture;
 uniform float uAlpha;
 uniform float uColorScale; // additive faces: intensity of the added color
+uniform vec3 uTint;        // color multiplier for highlighting objects
 uniform vec4 uSolidColor; // a > 0: draw the silhouette in this color (shadows)
 out vec4 fragColor;
 void main() {
@@ -38,7 +39,7 @@ void main() {
         fragColor = uSolidColor;
         return;
     }
-    vec3 color = min(texel.rgb * vColor.rgb, vec3(1.0)) * uColorScale;
+    vec3 color = min(texel.rgb * vColor.rgb, vec3(1.0)) * uColorScale * uTint;
     fragColor = vec4(color, uAlpha * vColor.a);
 }
 )";
@@ -136,6 +137,7 @@ void Renderer::setCamera(const CameraView& camera) {
 void Renderer::drawBatches(const GpuMesh& mesh, const Mat4& model, float alpha) {
     sceneShader_.use();
     sceneShader_.set("uSolidColor", solidColor_.x, solidColor_.y, solidColor_.z, solidAlpha_);
+    sceneShader_.set("uTint", tint_);
     sceneShader_.set("uViewProjection", viewProjection_);
     sceneShader_.set("uModel", model);
     sceneShader_.set("uTexture", 0);
@@ -177,6 +179,12 @@ void Renderer::drawBatches(const GpuMesh& mesh, const Mat4& model, float alpha) 
 
 void Renderer::drawMesh(const Mesh& mesh, const Mat4& model, float alpha) {
     drawBatches(meshes_.get(mesh), model, alpha);
+}
+
+void Renderer::drawMeshTinted(const Mesh& mesh, const Mat4& model, const Vec3& tint) {
+    tint_ = tint;
+    drawBatches(meshes_.get(mesh), model, 1.0f);
+    tint_ = {1, 1, 1};
 }
 
 void Renderer::drawSilhouette(const Mesh& mesh, const Mat4& model, const Vec3& color, float alpha) {
