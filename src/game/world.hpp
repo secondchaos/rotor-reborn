@@ -7,6 +7,7 @@
 #include "assets/level_data.hpp"
 #include "core/math.hpp"
 #include "game/level_catalog.hpp"
+#include "game/object_visuals.hpp"
 #include "physics/collision.hpp"
 #include "physics/heli_physics.hpp"
 
@@ -24,6 +25,14 @@ struct WorldObject {
     float animationTime = 0; ///< seconds, for simple object animation
     int state = 0;           ///< mission specific (e.g. ring passed, target hit)
     bool isTerrainTile = false;
+    EntityVisual visual;     ///< which meshes are parts, frames, markers
+    bool isTarget = false;   ///< current mission target (markers visible)
+    float popTime = -1;      ///< >= 0: burst animation running (seconds)
+    int number = -1;         ///< checkpoint number shown on the object
+    Vec3 basePosition;       ///< placement position (animations offset from it)
+
+    /// Starts the "collected" effect: burst mesh if available, then hidden.
+    void pop() { popTime = 0; }
 };
 
 /// The helicopter's visual parts (from the chopper WAD).

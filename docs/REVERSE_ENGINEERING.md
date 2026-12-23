@@ -124,9 +124,10 @@ with chunk 1000:
 
 Model coordinates are stored at **8× world scale** (the executable shifts
 them right by 3). Y points down. Shading words: w2 = 1 → per corner colors
-(128 = neutral), else the flat material color; w3 = blend: 0 opaque, 127 = the
-PSX 50/50 mode (water, rotor discs, mist), 2 = subtractive (shadows), other
-values = partial opacity (smoke 89, …).
+(128 = neutral), else the flat material color; w3 = blend: 0 opaque,
+2 = subtractive (shadows), any other value = additive with the color scaled by
+value/127 (127 for rotor discs, water, mist; 89 dust/smoke; 229 glows). The
+rotor disc texture (bright quarter disc on black) only looks right additively.
 
 The flyable helicopter is the entity with `MDL_FUSELAGE`; `MDL_MROTOR`/
 `MDL_TROTOR` are the translucent "blur discs", `MDL_MROTOR1`/`MDL_TROTOR1`

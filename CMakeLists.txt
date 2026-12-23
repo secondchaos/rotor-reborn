@@ -49,6 +49,7 @@ add_library(rcsc_core STATIC
   src/game/progress.cpp
   src/game/camera.cpp
   src/game/world.cpp
+  src/game/object_visuals.cpp
 )
 target_include_directories(rcsc_core PUBLIC src)
 # The core library must not depend on SDL/OpenGL; the renderer header pulls

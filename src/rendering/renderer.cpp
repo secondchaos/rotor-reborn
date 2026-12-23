@@ -28,6 +28,7 @@ in vec2 vTexCoord;
 in vec4 vColor;
 uniform sampler2D uTexture;
 uniform float uAlpha;
+uniform float uColorScale; // additive faces: intensity of the added color
 uniform vec4 uSolidColor; // a > 0: draw the silhouette in this color (shadows)
 out vec4 fragColor;
 void main() {
@@ -37,7 +38,7 @@ void main() {
         fragColor = uSolidColor;
         return;
     }
-    vec3 color = min(texel.rgb * vColor.rgb, vec3(1.0));
+    vec3 color = min(texel.rgb * vColor.rgb, vec3(1.0)) * uColorScale;
     fragColor = vec4(color, uAlpha * vColor.a);
 }
 )";
@@ -142,21 +143,27 @@ void Renderer::drawBatches(const GpuMesh& mesh, const Mat4& model, float alpha) 
     glBindVertexArray(mesh.vao);
     for (const auto& batch : mesh.batches) {
         bool subtractive = batch.blend == kBlendSubtractive && solidAlpha_ <= 0;
-        float opacity = alpha;
-        if (batch.blend != 0 && !subtractive) opacity *= static_cast<float>(batch.blend) / 255.0f;
-        bool blend = subtractive || opacity < 0.999f || solidAlpha_ > 0;
+        bool additive = batch.blend != 0 && !subtractive && solidAlpha_ <= 0;
+        bool blend = subtractive || additive || alpha < 0.999f || solidAlpha_ > 0;
+        float colorScale = 1.0f;
         if (blend) {
             glEnable(GL_BLEND);
             glDepthMask(GL_FALSE);
             if (subtractive) {
-                // PSX mode 2: screen minus texture (used for shadows).
+                // PSX mode "B - F": screen minus texture (shadows).
                 glBlendEquation(GL_FUNC_REVERSE_SUBTRACT);
                 glBlendFunc(GL_ONE, GL_ONE);
+            } else if (additive) {
+                // PSX mode "B + F" (rotor discs, water, mist, glow); the value
+                // scales the added color (127 = 1.0).
+                glBlendFunc(GL_ONE, GL_ONE);
+                colorScale = static_cast<float>(batch.blend) / 127.0f * alpha;
             } else {
                 glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             }
         }
-        sceneShader_.set("uAlpha", opacity);
+        sceneShader_.set("uColorScale", colorScale);
+        sceneShader_.set("uAlpha", alpha);
         glBindTexture(GL_TEXTURE_2D, batch.texture);
         glDrawArrays(GL_TRIANGLES, batch.first, batch.count);
         if (blend) {

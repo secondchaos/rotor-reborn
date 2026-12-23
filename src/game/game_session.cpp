@@ -403,9 +403,12 @@ void GameSession::renderScene() {
     for (const auto& o : world_->objects()) {
         if (!o.visible || !o.entity) continue;
         Mat4 m = objectTransform(o.position, o.rotation, o.placement.scale * kModelScale);
-        // Only the first mesh is the object's base shape; further meshes are
-        // animation variants or effects handled by behaviours.
-        if (!o.entity->meshes.empty()) r.drawMesh(o.entity->meshes.front(), m);
+        VisualState vs;
+        vs.time = o.animationTime;
+        vs.isTarget = o.isTarget && phase_ == Phase::Flying;
+        vs.popping = o.popTime >= 0;
+        vs.number = o.number;
+        for (const Mesh* mesh : visibleMeshes(o.visual, vs)) r.drawMesh(*mesh, m);
     }
     const HeliState& s = physics_.state();
     Vec3 heliPosition = lerp(previousHeliPosition_, s.position, t);

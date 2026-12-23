@@ -31,7 +31,8 @@ constexpr float kModelScale = 1.0f / 8.0f;
 /// How a face is combined with what is already on screen.
 ///   0       opaque
 ///   2       subtractive (shadows: background minus texture)
-///   1..255  translucent with opacity value/255 (127 = the PSX 50/50 mode)
+///   other   additive; the value scales the added color, 127 = 1.0
+///           (rotor blur discs, water, mist, glows)
 using BlendValue = int;
 
 struct MeshFace {

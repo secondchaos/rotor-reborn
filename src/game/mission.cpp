@@ -29,6 +29,7 @@ struct Objective {
     float halfHeight;  ///< vertical extent (pass-through/pop)
     bool done = false;
     int points = 0;
+    int order = 0; ///< course position (checkpoints, gates)
 };
 
 /// Horizontal radius of an object's first mesh in world units.
@@ -84,6 +85,7 @@ public:
 
         auto& objects = world.objects();
         int startPad = -1;
+        bool ordered = false;
         for (size_t i = 0; i < objects.size(); ++i) {
             const WorldObject& o = objects[i];
             const std::string& s = o.placement.script;
@@ -109,12 +111,22 @@ public:
                 }
             } else if (isPassScript(s)) {
                 obj.kind = ObjectiveKind::PassThrough;
+                // Checkpoints and gates carry their position in the course.
+                if (s == "CODE_CHECKPNT" || s == "CODE_GATES") {
+                    obj.order = o.placement.params[5];
+                    ordered = true;
+                }
             } else if (isPopScript(s)) {
                 obj.kind = ObjectiveKind::Pop;
             } else {
                 continue;
             }
             objectives_.push_back(obj);
+        }
+        if (ordered) {
+            std::stable_sort(objectives_.begin(), objectives_.end(),
+                             [](const Objective& a, const Objective& b) { return a.order < b.order; });
+            sequential_ = true;
         }
         // Hover missions visit the pads in a random order, one at a time.
         if (info.kind == MissionKind::Hover) {
@@ -144,8 +156,9 @@ public:
             if (checkObjective(obj, heli, dt)) {
                 obj.done = true;
                 score_ += obj.points > 0 ? obj.points : 1000;
-                world.objects()[static_cast<size_t>(obj.objectIndex)].state = 1;
-                if (obj.kind == ObjectiveKind::Pop) world.objects()[static_cast<size_t>(obj.objectIndex)].visible = false;
+                WorldObject& o = world.objects()[static_cast<size_t>(obj.objectIndex)];
+                o.state = 1;
+                if (obj.kind == ObjectiveKind::Pop) o.pop();
                 events.targetReached = true;
                 hoverTimer_ = 0;
             } else {
@@ -164,6 +177,9 @@ public:
             }
         }
         updateMarker(allDone);
+        // Target markers (mist columns, arrows) on the current target.
+        for (auto& o : world.objects()) o.isTarget = false;
+        if (currentTarget_ >= 0) world.objects()[static_cast<size_t>(currentTarget_)].isTarget = true;
         hud_.objective = describeObjective();
         return events;
     }
@@ -180,7 +196,7 @@ public:
             if (length(closest - obj.center) < obj.radius + 40) {
                 obj.done = true;
                 score_ += 1000;
-                world.objects()[static_cast<size_t>(obj.objectIndex)].visible = false;
+                world.objects()[static_cast<size_t>(obj.objectIndex)].pop();
                 return true;
             }
         }
@@ -235,9 +251,11 @@ private:
                     target = &o;
                     break;
                 }
+        currentTarget_ = -1;
         if (target) {
             hud_.hasMarker = true;
             hud_.markerPosition = target->center;
+            currentTarget_ = target->objectIndex;
         }
     }
 
@@ -269,6 +287,7 @@ private:
     float hoverTimer_ = 0;
     float elapsed_ = 0;
     int score_ = 0;
+    int currentTarget_ = -1;
 };
 
 } // namespace

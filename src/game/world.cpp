@@ -1,6 +1,7 @@
 #include "game/world.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <set>
 
 #include "assets/game_data.hpp"
@@ -50,6 +51,8 @@ void World::buildObjects() {
         auto it = level_.entities.find(p.entityName);
         o.entity = it != level_.entities.end() ? &it->second : nullptr;
         o.isTerrainTile = p.entityName == "ENT_FLOOR_TEST";
+        o.basePosition = p.position;
+        if (o.entity) o.visual = classifyEntityMeshes(*o.entity);
         o.visible = !o.isTerrainTile && !isInvisibleMarker(p) && o.entity;
         if (!o.entity && !isInvisibleMarker(p)) log::debug("{}: entity {} not found", info_.id, p.entityName);
         objects_.push_back(o);
@@ -182,7 +185,24 @@ Vec3 World::backgroundColor() const {
 }
 
 void World::update(float dt) {
-    for (auto& o : objects_) o.animationTime += dt;
+    for (auto& o : objects_) {
+        o.animationTime += dt;
+        const std::string& script = o.placement.script;
+        // Simple ambient motion of decorative and target objects.
+        if (script == "CODE_CLOUDS") {
+            o.position.x = o.basePosition.x + std::fmod(o.animationTime * 40.0f, 6000.0f) - 3000.0f;
+        } else if (script == "CODE_BLUBALL" || script == "CODE_TBALLN" || script == "CODE_BALLOONS") {
+            float phase = o.basePosition.x * 0.01f + o.basePosition.z * 0.013f;
+            o.position.y = o.basePosition.y + 25.0f * std::sin(o.animationTime * 2.0f + phase);
+        }
+        if (o.popTime >= 0) {
+            o.popTime += dt;
+            if (o.popTime > 0.35f) {
+                o.visible = false;
+                o.popTime = -1;
+            }
+        }
+    }
 }
 
 } // namespace rcsc
