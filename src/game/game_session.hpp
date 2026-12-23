@@ -6,6 +6,7 @@
 
 #include "core/app.hpp"
 #include "game/camera.hpp"
+#include "game/effects.hpp"
 #include "game/mission.hpp"
 #include "game/world.hpp"
 #include "physics/heli_physics.hpp"
@@ -37,6 +38,7 @@ private:
     void renderScene();
     void renderHeli(const Vec3& position, const Mat3& orientation);
     void renderShadow(const Vec3& position, const Mat3& orientation);
+    void renderEffects();
     void renderHud();
     void renderDebugOverlay();
     void renderMarker();
@@ -51,6 +53,8 @@ private:
     FlightCamera camera_;
     std::unique_ptr<Mission> mission_;
     std::unique_ptr<SessionAudio> audio_;
+    Effects effects_;
+    bool wrecked_ = false; ///< the helicopter was replaced by its wreckage
 
     Phase phase_ = Phase::Briefing;
     int phaseFrames_ = 0;       ///< frames spent in the current phase

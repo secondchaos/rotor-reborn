@@ -140,6 +140,9 @@ void GameSession::restart() {
     previousHeliOrientation_ = physics_.state().orientation;
     previousCameraPosition_ = camera_.position();
     previousCameraTarget_ = camera_.lookTarget();
+    effects_.bind(world_->level());
+    effects_.clear();
+    wrecked_ = false;
     mission_ = createMission(*world_);
     phase_ = Phase::Briefing;
     phaseFrames_ = 0;
@@ -204,6 +207,11 @@ void GameSession::handleCrash(bool hitObstacle, const Vec3& pushAway) {
         s.angularVelocity.z = roll[pattern];
     }
     ++crashCount_;
+    if (!wrecked_) {
+        // The original swaps the helicopter for bent parts flying apart.
+        effects_.spawnWreckage(s.position, s.orientation, s.velocity * static_cast<float>(kSimulationHz));
+        wrecked_ = effects_.hasWreckage();
+    }
     if (phase_ == Phase::Flying) {
         phase_ = Phase::Crashed;
         phaseFrames_ = 0;
@@ -241,7 +249,8 @@ void GameSession::updateFlight(bool controlsEnabled) {
 
     const HeliState& s = physics_.state();
     if (s.rotorStrike && phase_ != Phase::Finished) handleCrash(false, {});
-    if (auto hit = world.collision().sphereOverlap(s.position, kHeliCollisionRadius); hit && phase_ != Phase::Finished) {
+    auto hit = world.collision().sphereOverlap(s.position, kHeliCollisionRadius);
+    if (hit && phase_ != Phase::Finished) {
         physics_.mutableState().position += hit->push;
         handleCrash(true, hit->push * 30.0f);
     }
@@ -252,6 +261,16 @@ void GameSession::updateFlight(bool controlsEnabled) {
     camera_.update(s.position, s.orientation.column(2), side, cameraGround);
 
     if (audio_) audio_->update(s, camera_.position());
+
+    // effects
+    float floorBelow = world.groundHeight(s.position.x, s.position.z);
+    if (!wrecked_) {
+        effects_.emitRotorWash(s.position, floorBelow, s.rotorRpm, kFrameSeconds);
+        if (world.level().var("CHOP_SMOKE_FLAG") != 0 && s.engineRpm > 6000)
+            effects_.emitSmoke(physics_.localToWorld({0, -10, -60}), kFrameSeconds);
+    }
+    if (hit) effects_.emitSparks(s.position, 6);
+    effects_.update(kFrameSeconds, [&world](float x, float z) { return world.groundHeight(x, z); });
 }
 
 void GameSession::finish() {
@@ -386,6 +405,21 @@ void GameSession::renderShadow(const Vec3& position, const Mat3& orientation) {
     ctx().renderer->drawMesh(*model.shadow, m);
 }
 
+void GameSession::renderEffects() {
+    Renderer& r = *ctx().renderer;
+    for (const auto& d : effects_.debris())
+        r.drawMesh(*d.mesh, objectTransform(d.position, d.orientation, {kModelScale, kModelScale, kModelScale}));
+    // Billboards face the camera (rotation around the vertical axis only).
+    Vec3 toCamera = camera_.position();
+    for (const auto& b : effects_.billboards()) {
+        float t = b.age / b.life;
+        float scale = (b.startScale + (b.endScale - b.startScale) * t) * kModelScale;
+        float heading = std::atan2(toCamera.x - b.position.x, toCamera.z - b.position.z);
+        Mat4 m = objectTransform(b.position, Mat3::rotationY(heading), {scale, scale, scale});
+        r.drawMesh(*b.mesh, m, std::max(0.0f, b.startBrightness * (1.0f - t)));
+    }
+}
+
 void GameSession::renderMarker() {
     const MissionHud& h = mission_->hud();
     if (!h.hasMarker || phase_ != Phase::Flying) return;
@@ -432,8 +466,11 @@ void GameSession::renderScene() {
         for (int j = 0; j < 3; ++j)
             heliOrientation.m[i][j] = previousHeliOrientation_.m[i][j] + (s.orientation.m[i][j] - previousHeliOrientation_.m[i][j]) * t;
     heliOrientation.orthonormalize();
-    renderShadow(heliPosition, heliOrientation);
-    renderHeli(heliPosition, heliOrientation);
+    if (!wrecked_) {
+        renderShadow(heliPosition, heliOrientation);
+        renderHeli(heliPosition, heliOrientation);
+    }
+    renderEffects();
     for (const auto& shot : shots_) r.addDebugBox(shot, {6, 6, 6}, {1, 1, 0.3f});
     renderMarker();
     if (ctx().debugOverlay) {

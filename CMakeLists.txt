@@ -50,6 +50,7 @@ add_library(rcsc_core STATIC
   src/game/camera.cpp
   src/game/world.cpp
   src/game/object_visuals.cpp
+  src/game/effects.cpp
 )
 target_include_directories(rcsc_core PUBLIC src)
 # The core library must not depend on SDL/OpenGL; the renderer header pulls
@@ -105,6 +106,7 @@ add_executable(rcsc_tests
   tests/test_input.cpp
   tests/test_collision.cpp
   tests/test_gamedata.cpp
+  tests/test_audio_visuals.cpp
 )
 target_compile_options(rcsc_tests PRIVATE ${RCSC_WARNINGS})
 target_link_libraries(rcsc_tests PRIVATE rcsc_core)
