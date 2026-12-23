@@ -88,7 +88,10 @@ void HeliPhysics::updateCyclic(const HeliControls& c) {
         torque = std::min(torque, -1000.0f);
     }
     // Tilt the vector (0, torque, 0) by the stick angles (4 units per full deflection).
-    float a = 4.0f * c.pitch, b = 4.0f * c.roll;
+    // The original converts the commands to whole angle units, rounding
+    // down: forward/left get one more step than back/right and even tiny
+    // forward/left deflections give one step (measured, ORIGINAL_MEASUREMENTS.md).
+    float a = std::floor(4.0f * c.pitch), b = std::floor(4.0f * c.roll);
     float sinA = psxSin(a), cosB = psxCos(b), sinB = psxSin(b);
     Vec3 v{-sinB * torque, psxCos(a) * cosB * torque, sinA * cosB * torque};
     s.angularAcceleration.x = -v.z;
@@ -223,7 +226,10 @@ void HeliPhysics::applyAutoLevel(const HeliControls& c) {
     HeliState& s = state_;
     if (!s.autoLevel) return;
     auto& m = s.orientation.m;
-    if (c.cyclicCentred) {
+    // Measured: the original's "stick released" test looks at the other
+    // stick, so in practice auto level also works while the cyclic is held.
+    (void)c;
+    {
         // Decay the terms that couple the body up axis with world up.
         m[0][1] -= m[0][1] * params.autoLevelRate;
         m[1][0] -= m[1][0] * params.autoLevelRate;

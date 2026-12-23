@@ -31,7 +31,7 @@
 - Install rules, desktop entry, `run.sh`
 
 ### In progress
-- Emulator measurements of the original flight model (frame rate, responses)
+- (done) Emulator measurements confirm 25 Hz, x^4 curve, drags, engine; quantised cyclic and always-on auto level adopted
 - Mission script analysis (scoring, landing speed bonus, slalom laps, barn)
 
 ### Open

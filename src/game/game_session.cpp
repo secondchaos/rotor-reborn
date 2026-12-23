@@ -170,8 +170,10 @@ HeliControls GameSession::readControls() {
     HeliControls c;
     c.throttle = in.throttle;
     c.yaw = in.yaw;
-    c.pitch = HeliPhysics::cyclicCurve(in.pitch);
-    c.roll = HeliPhysics::cyclicCurve(in.roll);
+    // Pad bytes give (b-128)/127, i.e. up to -1.008 towards forward/left.
+    auto pad = [](float v) { return v < 0 ? v * (128.0f / 127.0f) : v; };
+    c.pitch = HeliPhysics::cyclicCurve(pad(in.pitch));
+    c.roll = HeliPhysics::cyclicCurve(pad(in.roll));
     c.cyclicCentred = std::fabs(in.pitch) < 0.05f && std::fabs(in.roll) < 0.05f;
     return c;
 }

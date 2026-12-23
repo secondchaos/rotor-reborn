@@ -163,3 +163,23 @@ TEST_CASE("physics: moveTowardsZero never overshoots") {
     CHECK(moveTowardsZero(-1.0f, 0.25f) == -0.75f);
     CHECK(moveTowardsZero(0.0f, 1.0f) == 0.0f);
 }
+
+TEST_CASE("physics: cyclic response is quantised like the original") {
+    // Measured in the original at hover: tiny forward deflection already
+    // gives one step, tiny backward deflection none.
+    auto accel = [](float pitch) {
+        HeliPhysics p;
+        p.reset({0, 0, 0}, 0);
+        p.mutableState().autoLevel = false;
+        p.mutableState().engineRpm = 26000;
+        HeliControls c;
+        c.throttle = 0.75f;
+        c.pitch = pitch;
+        c.cyclicCentred = false;
+        p.step(c, [](float, float) { return 5000.0f; });
+        return p.state().angularVelocity.x;
+    };
+    CHECK(accel(-0.01f) < -0.5f);
+    CHECK_NEAR(accel(0.01f), 0.0, 1e-4);
+    CHECK(accel(-1.03f) < accel(-0.5f));
+}
