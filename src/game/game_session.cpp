@@ -431,6 +431,7 @@ void GameSession::renderMarker() {
 
 void GameSession::renderScene() {
     Renderer& r = *ctx().renderer;
+    r.setRetroResolution(ctx().settings->retroResolution);
     r.beginFrame(ctx().screenWidth, ctx().screenHeight, world_->backgroundColor());
     float t = std::clamp(ctx().interpolation, 0.0f, 1.0f);
     CameraView view;
@@ -480,6 +481,7 @@ void GameSession::renderScene() {
         for (const auto& box : world_->collision().obstacles()) r.addDebugBox(box.center, box.halfSize, {1, 0, 1});
     }
     r.flushDebugLines();
+    r.endFrame();
 }
 
 const SpriteDef* GameSession::findSprite(const std::string& name) const {

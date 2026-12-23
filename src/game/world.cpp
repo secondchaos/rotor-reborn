@@ -107,6 +107,17 @@ float World::groundHeight(float x, float z) const {
 }
 
 Vec3 World::startPosition() const {
+    if (!level_.hasVar("CHOPPER_X_POS")) {
+        // Levels without an explicit start use the start pad (landing pad
+        // whose order byte is 0); the helicopter rests on it.
+        for (const auto& o : objects_) {
+            const std::string& s = o.placement.script;
+            if ((s == "CODE_LANDING" || s == "CODE_PADCLOCK") && (o.placement.params[5] & 0xFF) == 0)
+                return {o.position.x, o.position.y - 60.0f, o.position.z};
+        }
+        // No pad either: stand on the ground at the origin.
+        return {0, groundHeight(0, 0) - 60.0f, 0};
+    }
     Vec3 p{static_cast<float>(level_.var("CHOPPER_X_POS")), static_cast<float>(level_.var("CHOPPER_Y_POS")),
            static_cast<float>(level_.var("CHOPPER_Z_POS"))};
     return p;

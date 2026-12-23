@@ -62,6 +62,7 @@ void main() { fragColor = vec4(vColor, 1.0); }
 )";
 
 constexpr BlendValue kBlendSubtractive = 2;
+constexpr int kRetroWidth = 320, kRetroHeight = 240;
 
 /// World (Y down, Z forward) to OpenGL world (Y up, Z backward).
 Vec3 toGl(const Vec3& v) { return {v.x, -v.y, -v.z}; }
@@ -72,6 +73,9 @@ Renderer::Renderer() = default;
 
 Renderer::~Renderer() {
     clearLevelResources();
+    if (retroFbo_) glDeleteFramebuffers(1, &retroFbo_);
+    if (retroColor_) glDeleteTextures(1, &retroColor_);
+    if (retroDepth_) glDeleteRenderbuffers(1, &retroDepth_);
     if (lineVbo_) glDeleteBuffers(1, &lineVbo_);
     if (lineVao_) glDeleteVertexArrays(1, &lineVao_);
     if (dynamicVbo_) glDeleteBuffers(1, &dynamicVbo_);
@@ -105,7 +109,52 @@ bool Renderer::init(std::string& error) {
     return gl::checkErrors("Renderer::init");
 }
 
+void Renderer::ensureRetroTarget() {
+    if (retroFbo_) return;
+    glGenFramebuffers(1, &retroFbo_);
+    glGenTextures(1, &retroColor_);
+    glBindTexture(GL_TEXTURE_2D, retroColor_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kRetroWidth, kRetroHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glGenRenderbuffers(1, &retroDepth_);
+    glBindRenderbuffer(GL_RENDERBUFFER, retroDepth_);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, kRetroWidth, kRetroHeight);
+    glBindFramebuffer(GL_FRAMEBUFFER, retroFbo_);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, retroColor_, 0);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, retroDepth_);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void Renderer::endFrame() {
+    if (!retro_) return;
+    // Scale the 4:3 low resolution image into the window, centred.
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, retroFbo_);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    glViewport(0, 0, windowWidth_, windowHeight_);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    int w = windowWidth_, h = windowWidth_ * 3 / 4;
+    if (h > windowHeight_) {
+        h = windowHeight_;
+        w = windowHeight_ * 4 / 3;
+    }
+    int x = (windowWidth_ - w) / 2, y = (windowHeight_ - h) / 2;
+    glBlitFramebuffer(0, 0, kRetroWidth, kRetroHeight, x, y, x + w, y + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
 void Renderer::beginFrame(int width, int height, const Vec3& clearColor) {
+    windowWidth_ = std::max(width, 1);
+    windowHeight_ = std::max(height, 1);
+    if (retro_) {
+        ensureRetroTarget();
+        glBindFramebuffer(GL_FRAMEBUFFER, retroFbo_);
+        width = kRetroWidth;
+        height = kRetroHeight;
+    } else {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
     viewportWidth_ = std::max(width, 1);
     viewportHeight_ = std::max(height, 1);
     glViewport(0, 0, viewportWidth_, viewportHeight_);

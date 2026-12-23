@@ -40,6 +40,11 @@ public:
     MeshCache& meshes() { return meshes_; }
 
     void beginFrame(int viewportWidth, int viewportHeight, const Vec3& clearColor);
+    /// Retro mode: the 3D scene is rendered at the original 320 x 240 and
+    /// scaled up without filtering in endFrame().
+    void setRetroResolution(bool enabled) { retro_ = enabled; }
+    /// Finishes the 3D part of the frame (blits the retro buffer).
+    void endFrame();
     void setCamera(const CameraView& camera);
     const Mat4& viewProjection() const { return viewProjection_; }
 
@@ -80,6 +85,10 @@ private:
     std::vector<DebugLine> debugLines_;
     GLuint lineVao_ = 0, lineVbo_ = 0;
     GLuint dynamicVao_ = 0, dynamicVbo_ = 0;
+    void ensureRetroTarget();
+    bool retro_ = false;
+    GLuint retroFbo_ = 0, retroColor_ = 0, retroDepth_ = 0;
+    int windowWidth_ = 1, windowHeight_ = 1;
     Vec3 solidColor_;
     Vec3 tint_{1, 1, 1};
     float solidAlpha_ = 0;

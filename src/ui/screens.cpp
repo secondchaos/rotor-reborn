@@ -96,6 +96,7 @@ public:
             rotorY_ = static_cast<float>(chopper_.var("MAINROTOR_YOFFSET", -400)) / 8.0f;
             loadedFile_ = file;
         }
+        r.setRetroResolution(false);
         r.beginFrame(ctx.screenWidth, ctx.screenHeight, {0.30f, 0.55f, 0.85f});
         HudRenderer& hud = *ctx.hud;
         hud.begin(ctx.screenWidth, ctx.screenHeight);
@@ -242,6 +243,7 @@ public:
 
     void render() override {
         Renderer& r = *ctx().renderer;
+        r.setRetroResolution(false);
         r.beginFrame(ctx().screenWidth, ctx().screenHeight, {0.08f, 0.12f, 0.25f});
         CameraView view;
         float angle = static_cast<float>(frames_) * 0.03f;
@@ -296,6 +298,8 @@ public:
             s.vsync = !s.vsync;
             SDL_GL_SetSwapInterval(s.vsync ? 1 : 0);
         });
+        menu_.addValue("Retro-Aufloesung (320x240)", [&s] { return s.retroResolution ? "An" : "Aus"; },
+                       [&s](int) { s.retroResolution = !s.retroResolution; });
         menu_.addValue("Musik", [&s] { return std::to_string(static_cast<int>(s.musicVolume * 10 + 0.5f)); }, [this, &s](int d) {
             s.musicVolume = std::clamp(s.musicVolume + 0.1f * static_cast<float>(d), 0.0f, 1.0f);
             ctx().audio->setMasterVolumes(s.musicVolume, s.effectsVolume);
