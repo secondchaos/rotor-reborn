@@ -31,6 +31,7 @@ struct Objective {
     int points = 0;
     int order = 0; ///< course position (checkpoints, gates, landing pads)
     float holdSeconds = 3;       ///< hover time
+    int hitsNeeded = 1, hits = 0;
     float sphereRadius = 0;      ///< > 0: 3-D trigger distance (checkpoints)
     bool accuracyScoring = false; ///< points * (1 - distance / radius)
     int phase = 0; ///< 0 = main targets, 1 = landing pads afterwards
@@ -112,6 +113,9 @@ public:
                 if (order == 0) {
                     // start pad: flag 0x40 in p4 = time bonus (p6 high half per second)
                     if (o.placement.params[4] & 0x40) timeBonusPerSecond_ = (o.placement.params[6] >> 16) & 0xFFFF;
+                    fuelBonus_ = o.placement.params[1];
+                    fuelRate_ = o.placement.extra[4] > 0 ? fixed16ToFloat(o.placement.extra[4]) / 256.0f : 0.0f; // 16.16
+                    startPosition_ = o.position;
                     continue;
                 }
                 obj.kind = ObjectiveKind::Land;
@@ -135,6 +139,11 @@ public:
             } else if (isPopScript(s)) {
                 obj.kind = ObjectiveKind::Pop;
                 obj.points = 1000;
+                // Animal targets need p1 hits and pay p3 (MISSION_SCRIPTS.md 3.7).
+                if (s == "CODE_TARGET") {
+                    obj.hitsNeeded = std::max(1, o.placement.params[1]);
+                    if (o.placement.params[3] > 0) obj.points = o.placement.params[3];
+                }
             } else if (s == "CODE_TRNTILE") {
                 obj.kind = ObjectiveKind::Paint; // lesson 4: uncover the tiles
             } else {
@@ -166,6 +175,13 @@ public:
         elapsed_ += dt;
         hud_.timeSeconds = elapsed_;
         hud_.hoverProgress = -1;
+        // Fuel (256 units) is used once the helicopter has left the start.
+        // The original's consumption function is unknown; here it is the
+        // start pad's rate (extra[4]/256) times the throttle per frame.
+        if (fuelRate_ > 0 && lengthXZ(heli.position - startPosition_) > 10) {
+            fuel_ = std::max(0.0f, fuel_ - fuelRate_ * heli.throttle * dt * 25.0f);
+            hud_.fuel = fuel_ / 256.0f;
+        }
 
         bool allDone = true;
         for (auto& obj : objectives_) {
@@ -224,9 +240,10 @@ public:
             if (along < 0 || along > 6000) continue;
             Vec3 closest = from + direction * along;
             if (length(closest - obj.center) < obj.radius + 40) {
-                obj.done = true;
                 ++hits_;
-                score_ += 1000;
+                if (++obj.hits < obj.hitsNeeded) return true;
+                obj.done = true;
+                score_ += obj.points;
                 world.objects()[static_cast<size_t>(obj.objectIndex)].pop();
                 return true;
             }
@@ -250,6 +267,11 @@ public:
 private:
     /// End of course bonuses of the start pad and the earnings goal.
     void finishCourse() {
+        if (fuelBonus_ > 0) {
+            int bonus = static_cast<int>(static_cast<float>(fuelBonus_) * fuel_ / 256.0f);
+            score_ += bonus;
+            bonusLines_.push_back("Nicht verbrauchter Sprit: " + std::to_string(bonus));
+        }
         if (timeBonusPerSecond_ > 0 && elapsed_ < 61) {
             int bonus = static_cast<int>((60.0f - elapsed_) * static_cast<float>(timeBonusPerSecond_));
             score_ += std::max(bonus, 0);
@@ -356,6 +378,9 @@ private:
     float hoverTimer_ = 0;
     float hoverMinY_ = 0, hoverMaxY_ = 0, hoverSpread_ = 0;
     bool training_ = false;
+    float fuel_ = 256, fuelRate_ = 0;
+    int fuelBonus_ = 0;
+    Vec3 startPosition_;
     int earningsGoal_ = 0, timeBonusPerSecond_ = 0, shots_ = 0, hits_ = 0;
     std::vector<std::string> bonusLines_;
     float elapsed_ = 0;

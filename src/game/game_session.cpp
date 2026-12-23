@@ -169,6 +169,7 @@ HeliControls GameSession::readControls() {
     const InputState& in = ctx().input->state();
     HeliControls c;
     c.throttle = in.throttle;
+    if (mission_ && mission_->hud().fuel == 0.0f) c.throttle = 0; // out of fuel: engine cut
     c.yaw = in.yaw;
     // Pad bytes give (b-128)/127, i.e. up to -1.008 towards forward/left.
     auto pad = [](float v) { return v < 0 ? v * (128.0f / 127.0f) : v; };
@@ -590,6 +591,12 @@ void GameSession::renderHud() {
         float t = s.throttle;
         hud.fillRect(602, 302 + 126 * (1 - t), 12, 126 * t, {0.3f, 0.9f, 0.3f, 0.9f});
         renderTimeBar();
+        if (h.fuel >= 0) {
+            hud.drawText("SPRIT", 20, 400, white, Align::Left, 0.55f);
+            hud.fillRect(80, 404, 120, 10, {0, 0, 0, 0.5f});
+            Color c = h.fuel < 25.0f / 256 ? Color{1, 0.2f, 0.2f, 1} : h.fuel < 0.25f ? Color{1, 0.8f, 0.2f, 1} : Color{0.3f, 0.9f, 0.3f, 1};
+            hud.fillRect(81, 405, 118 * h.fuel, 8, c);
+        }
         if (h.hoverProgress >= 0) {
             // Original hover gauge: pole with a helicopter climbing up while
             // the hover time runs; falls back to a bar in other levels.

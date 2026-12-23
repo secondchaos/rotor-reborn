@@ -57,4 +57,6 @@ behaviour families:
   90 seconds", the barn lesson, the training grades A–F). These are being
   refined level by level.
 * Implemented: lesson grades (6 positions, rating vs TIMEGLD/TIMESLV, grade formula), lesson time limits, start pad time bonus, shooting accuracy bonus, EARNINGS_GOAL, goal-post trips with countdown (sla1/2), barn score.
-* Not implemented: fuel model and unused-fuel bonus (consumption function unknown), stunt combo multiplier, animal targets with several hits, post hits. Goal-post medal thresholds (10/6/3 trips) and the barn speed factor are own choices.
+* Fuel: 256 units from the start pad, used at `extra[4]`(16.16)/256 × throttle per frame once the helicopter left the start (the original's consumption function is unknown, this is an approximation); engine cut at 0; unused-fuel bonus `p1 × fuel/256`.
+* Animal targets (`CODE_TARGET`) need `p1` hits and pay `p3`.
+* Not implemented: stunt combo multiplier, goal-post hits. Goal-post medal thresholds (10/6/3 trips) and the barn speed factor are own choices.

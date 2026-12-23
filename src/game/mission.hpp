@@ -29,7 +29,8 @@ struct MissionHud {
     bool showScore = false;
     Vec3 markerPosition;                  ///< current target (for the arrow)
     bool hasMarker = false;
-    float hoverProgress = -1;             ///< 0..1 while hovering, -1 = hidden
+    float hoverProgress = -1;
+    float fuel = -1;                      ///< 0..1, -1 = no fuel gauge             ///< 0..1 while hovering, -1 = hidden
 };
 
 /// Events the session reacts to (sounds, effects).
