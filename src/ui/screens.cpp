@@ -1,5 +1,6 @@
 #include "ui/screens.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <sstream>
 
@@ -73,6 +74,98 @@ void drawBackdrop(AppContext& ctx, const std::string& pictureWad) {
     if (tex) hud.drawImageUv(tex->id, 0, 0, HudRenderer::kWidth, HudRenderer::kHeight, 0, 0, 1, 1);
 }
 
+/// Sky gradient with the selected helicopter turning slowly (menu backdrop).
+class MenuBackdrop {
+public:
+    void draw(AppContext& ctx) {
+        ++frames_;
+        const auto& files = selectableChoppers();
+        const std::string& file = files[static_cast<size_t>(ctx.settings->chopperIndex) % files.size()];
+        Renderer& r = *ctx.renderer;
+        if (file != loadedFile_ || !r.textures().find(textureProbe_)) {
+            chopper_ = decodeLevel(ctx.data->wad(file));
+            r.clearLevelResources();
+            for (const auto& [name, tex] : chopper_.textures) r.textures().add(tex);
+            textureProbe_ = chopper_.textures.empty() ? std::string() : chopper_.textures.begin()->first;
+            fuselage_ = rotor_ = nullptr;
+            for (const auto& [name, e] : chopper_.entities)
+                if (const Mesh* f = e.findMesh("MDL_FUSELAGE")) {
+                    fuselage_ = f;
+                    rotor_ = e.findMesh("MDL_MROTOR");
+                }
+            rotorY_ = static_cast<float>(chopper_.var("MAINROTOR_YOFFSET", -400)) / 8.0f;
+            loadedFile_ = file;
+        }
+        r.beginFrame(ctx.screenWidth, ctx.screenHeight, {0.30f, 0.55f, 0.85f});
+        HudRenderer& hud = *ctx.hud;
+        hud.begin(ctx.screenWidth, ctx.screenHeight);
+        for (int i = 0; i < 24; ++i) {
+            float t = static_cast<float>(i) / 24.0f;
+            hud.fillRect(-1000, static_cast<float>(i) * 20.0f, 2640, 21, {0.25f + 0.35f * t, 0.45f + 0.35f * t, 0.85f, 1});
+        }
+        hud.end();
+        glClear(GL_DEPTH_BUFFER_BIT);
+        float angle = static_cast<float>(frames_) * 0.012f;
+        CameraView view;
+        view.eye = {std::sin(angle) * 1300.0f, -200.0f + 60.0f * std::sin(angle * 0.7f), std::cos(angle) * 1300.0f};
+        // Keep the helicopter in the upper part of the screen, above the menus.
+        view.target = {0, 180, -60};
+        r.setCamera(view);
+        Vec3 scale{kModelScale, kModelScale, kModelScale};
+        Vec3 bob{0, 10.0f * std::sin(static_cast<float>(frames_) * 0.05f), 0};
+        if (fuselage_) r.drawMesh(*fuselage_, objectTransform(bob, Mat3::identity(), scale));
+        if (rotor_) r.drawMesh(*rotor_, objectTransform(bob + Vec3{0, rotorY_, 0}, Mat3::rotationY(static_cast<float>(frames_)), scale));
+    }
+
+private:
+    LevelData chopper_;
+    std::string loadedFile_, textureProbe_;
+    const Mesh* fuselage_ = nullptr;
+    const Mesh* rotor_ = nullptr;
+    float rotorY_ = -50;
+    int frames_ = 0;
+};
+
+MenuBackdrop& menuBackdrop() {
+    static MenuBackdrop backdrop;
+    return backdrop;
+}
+
+/// Shows an original picture for a while (or until a button is pressed),
+/// then continues with the next screen.
+class PictureScreen : public Screen {
+public:
+    PictureScreen(App& app, std::string pictureWad, int frames, std::function<std::unique_ptr<Screen>()> next)
+        : Screen(app), picture_(std::move(pictureWad)), frames_(frames), next_(std::move(next)) {}
+
+    void update() override {
+        const InputState& in = ctx().input->state();
+        ++elapsed_;
+        bool skip = in.wasPressed(ButtonAction::Confirm) || in.wasPressed(ButtonAction::Pause);
+        // Build the next screen after the picture was shown at least once.
+        if ((elapsed_ >= frames_ || skip) && elapsed_ > 1) app_.replaceScreen(next_());
+    }
+    void render() override {
+        HudRenderer& hud = *ctx().hud;
+        hud.begin(ctx().screenWidth, ctx().screenHeight);
+        drawBackdrop(ctx(), picture_);
+        hud.end();
+    }
+
+private:
+    std::string picture_;
+    int frames_;
+    int elapsed_ = 0;
+    std::function<std::unique_ptr<Screen>()> next_;
+};
+
+std::unique_ptr<Screen> makeLevelLoading(App& app, const std::string& levelId) {
+    const LevelInfo* info = findLevel(levelId);
+    std::string picture = info ? info->imageWad : std::string();
+    return std::make_unique<PictureScreen>(app, picture, static_cast<int>(1.5 * kSimulationHz),
+                                           [&app, levelId] { return makeGameplayScreen(app, levelId); });
+}
+
 const char* medalShort(Medal m) {
     switch (m) {
     case Medal::Gold: return "Gold";
@@ -89,7 +182,10 @@ public:
             if (level.group != group) continue;
             std::string label = std::string(missionKindName(level.kind)) + " " + std::to_string(level.number);
             std::string id = level.id;
-            menu_.addAction(label, [this, id] { app_.pushScreen(makeGameplayScreen(app_, id)); }).value = [this, id] {
+            menu_.addAction(label, [this, id] {
+                ctx().uiAudio->stopMusic();
+                app_.pushScreen(makeLevelLoading(app_, id));
+            }).value = [this, id] {
                 const LevelRecord* r = ctx().progress->find(id);
                 if (!r || !r->completed) return std::string();
                 return std::string(medalShort(r->medal)).empty() ? std::string("geschafft") : medalShort(r->medal);
@@ -109,16 +205,86 @@ public:
     }
     void render() override {
         HudRenderer& hud = *ctx().hud;
+        menuBackdrop().draw(ctx());
         hud.begin(ctx().screenWidth, ctx().screenHeight);
-        drawBackdrop(ctx(), "gi_menu.wad");
         hud.fillRect(60, 10, 520, 460, {0, 0, 0.1f, 0.6f});
-        float scale = menu_.items().size() > 12 ? 0.6f : 0.8f;
-        menu_.render(hud, 20, scale);
+        menu_.render(hud, 20, 0.8f);
         hud.end();
     }
 
 private:
     Menu menu_;
+};
+
+/// Helicopter selection with a rotating 3D preview.
+class ChopperSelectScreen : public Screen {
+public:
+    explicit ChopperSelectScreen(App& app) : Screen(app) { load(); }
+
+    void update() override {
+        ctx().uiAudio->startMusic();
+        const InputState& in = ctx().input->state();
+        ++frames_;
+        int count = static_cast<int>(selectableChoppers().size());
+        int& index = ctx().settings->chopperIndex;
+        if (in.wasPressed(ButtonAction::MenuLeft) || in.wasPressed(ButtonAction::MenuRight)) {
+            index = (index + (in.wasPressed(ButtonAction::MenuRight) ? 1 : -1) + count) % count;
+            ctx().uiAudio->move();
+            load();
+        }
+        if (in.wasPressed(ButtonAction::Confirm) || in.wasPressed(ButtonAction::Back)) {
+            ctx().uiAudio->confirm();
+            app_.saveSettings();
+            ctx().renderer->clearLevelResources();
+            app_.popScreen();
+        }
+    }
+
+    void render() override {
+        Renderer& r = *ctx().renderer;
+        r.beginFrame(ctx().screenWidth, ctx().screenHeight, {0.08f, 0.12f, 0.25f});
+        CameraView view;
+        float angle = static_cast<float>(frames_) * 0.03f;
+        view.eye = {std::sin(angle) * 900.0f, -250.0f, std::cos(angle) * 900.0f};
+        view.target = {0, 0, -60};
+        r.setCamera(view);
+        if (fuselage_) {
+            Mat4 m = objectTransform({}, Mat3::identity(), {kModelScale, kModelScale, kModelScale});
+            r.drawMesh(*fuselage_, m);
+            if (rotor_) r.drawMesh(*rotor_, objectTransform({0, rotorY_, 0}, Mat3::rotationY(angle * 3), {kModelScale, kModelScale, kModelScale}));
+        }
+        HudRenderer& hud = *ctx().hud;
+        hud.begin(ctx().screenWidth, ctx().screenHeight);
+        hud.drawText("HUBSCHRAUBER", 320, 30, {1, 0.85f, 0.25f, 1}, Align::Center, 1.2f);
+        char line[64];
+        std::snprintf(line, sizeof line, "<  Modell %d von %zu  >", ctx().settings->chopperIndex + 1, selectableChoppers().size());
+        hud.drawText(line, 320, 400, {1, 1, 1, 1}, Align::Center, 0.9f);
+        hud.drawText("Links/Rechts: waehlen   X: uebernehmen", 320, 445, {0.7f, 0.7f, 0.8f, 1}, Align::Center, 0.6f);
+        hud.end();
+    }
+
+private:
+    void load() {
+        const auto& files = selectableChoppers();
+        const std::string& file = files[static_cast<size_t>(ctx().settings->chopperIndex) % files.size()];
+        chopper_ = decodeLevel(ctx().data->wad(file));
+        Renderer& r = *ctx().renderer;
+        r.clearLevelResources();
+        for (const auto& [name, tex] : chopper_.textures) r.textures().add(tex);
+        fuselage_ = rotor_ = nullptr;
+        for (const auto& [name, e] : chopper_.entities)
+            if (const Mesh* f = e.findMesh("MDL_FUSELAGE")) {
+                fuselage_ = f;
+                rotor_ = e.findMesh("MDL_MROTOR1");
+            }
+        rotorY_ = static_cast<float>(chopper_.var("MAINROTOR_YOFFSET", -400)) / 8.0f;
+    }
+
+    LevelData chopper_;
+    const Mesh* fuselage_ = nullptr;
+    const Mesh* rotor_ = nullptr;
+    float rotorY_ = -50;
+    int frames_ = 0;
 };
 
 class OptionsMenu : public Screen {
@@ -138,6 +304,9 @@ public:
             s.effectsVolume = std::clamp(s.effectsVolume + 0.1f * static_cast<float>(d), 0.0f, 1.0f);
             ctx().audio->setMasterVolumes(s.musicVolume, s.effectsVolume);
         });
+        menu_.addAction("Hubschrauber", [this] { app_.pushScreen(std::make_unique<ChopperSelectScreen>(app_)); }).value = [&s] {
+            return "Modell " + std::to_string(s.chopperIndex + 1);
+        };
         menu_.addAction("Steuerung", [this] { app_.pushScreen(makeControlsMenu(app_)); });
         menu_.addAction("Zurueck", [this] {
             app_.saveSettings();
@@ -156,8 +325,8 @@ public:
     }
     void render() override {
         HudRenderer& hud = *ctx().hud;
+        menuBackdrop().draw(ctx());
         hud.begin(ctx().screenWidth, ctx().screenHeight);
-        drawBackdrop(ctx(), "gi_menu.wad");
         hud.fillRect(60, 40, 520, 380, {0, 0, 0.1f, 0.6f});
         menu_.render(hud, 60);
         hud.end();
@@ -184,8 +353,8 @@ public:
     }
     void render() override {
         HudRenderer& hud = *ctx().hud;
+        menuBackdrop().draw(ctx());
         hud.begin(ctx().screenWidth, ctx().screenHeight);
-        drawBackdrop(ctx(), "gi_menu.wad");
         hud.fillRect(140, 140, 360, 290, {0, 0, 0.1f, 0.55f});
         menu_.render(hud, 150);
         hud.end();
@@ -210,7 +379,9 @@ std::unique_ptr<Screen> makeStartScreen(App& app) {
         fontsLoaded = true;
     }
     if (!app.context().options->startLevel.empty()) return makeGameplayScreen(app, app.context().options->startLevel);
-    return makeTitleScreen(app);
+    // Copyright notice of the original, then the title menu.
+    return std::make_unique<PictureScreen>(app, "gi_legal.wad", static_cast<int>(3 * kSimulationHz),
+                                           [&app] { return makeTitleScreen(app); });
 }
 
 } // namespace rcsc

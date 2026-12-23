@@ -32,7 +32,10 @@ const LevelInfo* findLevel(const std::string& id);
 const char* missionKindName(MissionKind kind);   ///< German, like the original UI
 const char* levelGroupName(LevelGroup group);
 
-/// The helicopters selectable in the original (index -> file).
+/// The helicopters of the original file table (index -> file).
 const std::vector<std::string>& chopperFiles();
+/// The flyable helicopters offered in the selection menu (without the
+/// training variants).
+const std::vector<std::string>& selectableChoppers();
 
 } // namespace rcsc

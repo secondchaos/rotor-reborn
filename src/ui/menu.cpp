@@ -64,7 +64,13 @@ void Menu::render(HudRenderer& hud, float top, float scale) const {
     float y = top + 60 * scale;
     float lineHeight = 34 * scale;
     bool hasValues = std::any_of(items_.begin(), items_.end(), [](const MenuItem& i) { return static_cast<bool>(i.value); });
-    for (size_t i = 0; i < items_.size(); ++i) {
+    // Long lists scroll so that the selection stays visible.
+    int visible = std::max(1, static_cast<int>((420.0f - y) / lineHeight));
+    int count = static_cast<int>(items_.size());
+    int first = std::clamp(selected_ - visible / 2, 0, std::max(0, count - visible));
+    int last = std::min(count, first + visible);
+    if (first > 0) hud.drawText("...", 320, y - lineHeight * 0.6f, normal, Align::Center, 0.6f * scale);
+    for (size_t i = static_cast<size_t>(first); i < static_cast<size_t>(last); ++i) {
         const MenuItem& item = items_[i];
         bool isSelected = static_cast<int>(i) == selected_;
         Color c = !item.enabled ? disabled : (isSelected ? highlight : normal);
@@ -77,6 +83,7 @@ void Menu::render(HudRenderer& hud, float top, float scale) const {
         }
         y += lineHeight;
     }
+    if (last < count) hud.drawText("...", 320, y - lineHeight * 0.3f, normal, Align::Center, 0.6f * scale);
     if (!footer_.empty()) hud.drawText(footer_, 320, 445, {0.7f, 0.7f, 0.8f, 1}, Align::Center, 0.6f);
 }
 

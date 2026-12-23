@@ -21,6 +21,7 @@ Settings Settings::load(const std::filesystem::path& file) {
     s.musicVolume = std::clamp(ini.getFloat("audio", "music_volume", s.musicVolume), 0.0f, 1.0f);
     s.effectsVolume = std::clamp(ini.getFloat("audio", "effects_volume", s.effectsVolume), 0.0f, 1.0f);
     s.showFlightHelp = ini.getInt("gameplay", "flight_help", 1) != 0;
+    s.chopperIndex = std::max(0, ini.getInt("gameplay", "chopper", 0));
     s.gamepadIndex = std::max(0, ini.getInt("input", "gamepad_index", 0));
     s.bindings = InputBindings::load(ini);
     return s;
@@ -36,6 +37,7 @@ bool Settings::save(const std::filesystem::path& file) const {
     ini.set("audio", "music_volume", std::to_string(musicVolume));
     ini.set("audio", "effects_volume", std::to_string(effectsVolume));
     ini.set("gameplay", "flight_help", showFlightHelp ? "1" : "0");
+    ini.set("gameplay", "chopper", std::to_string(chopperIndex));
     ini.set("input", "gamepad_index", std::to_string(gamepadIndex));
     bindings.save(ini);
     return ini.save(file);

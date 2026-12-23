@@ -121,6 +121,13 @@ const char* levelGroupName(LevelGroup group) {
     return "";
 }
 
+const std::vector<std::string>& selectableChoppers() {
+    static const std::vector<std::string> files = {"chop01d.wad", "chop02d.wad", "chop03d.wad", "chop08d.wad",
+                                                   "chop04d.wad", "chop14d.wad", "chop10d.wad", "chop11d.wad",
+                                                   "chop12d.wad", "chop13d.wad"};
+    return files;
+}
+
 const std::vector<std::string>& chopperFiles() {
     static const std::vector<std::string> files = {"chop01d.wad", "chop02d.wad", "chop03d.wad", "chop08d.wad",
                                                    "chop04d.wad", "chop14d.wad", "chop01t.wad", "chop02t.wad",

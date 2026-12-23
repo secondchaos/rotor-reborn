@@ -92,6 +92,11 @@ void GameSession::uploadWorldResources() {
 }
 
 GameSession::GameSession(App& app, const LevelInfo& level) : Screen(app), level_(level) {
+    // Lessons use the trainer; everything else the helicopter chosen in the menu.
+    if (level_.group != LevelGroup::Training) {
+        const auto& choppers = selectableChoppers();
+        level_.chopperWad = choppers[static_cast<size_t>(ctx().settings->chopperIndex) % choppers.size()];
+    }
     world_ = std::make_unique<World>(*ctx().data, level_, level_.chopperWad);
     uploadWorldResources();
     for (const auto& [name, tex] : world_->level().textures) ctx().hud->addTexture(tex);

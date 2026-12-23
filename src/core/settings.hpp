@@ -18,6 +18,7 @@ struct Settings {
     float effectsVolume = 0.9f;
     // gameplay
     bool showFlightHelp = true;
+    int chopperIndex = 0; ///< index into selectableChoppers()
     // controls
     InputBindings bindings = InputBindings::defaults();
     int gamepadIndex = 0; ///< which connected controller is used
