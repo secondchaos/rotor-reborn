@@ -1,0 +1,67 @@
+#pragma once
+// The gameplay screen: runs one attempt of a level (briefing, flight,
+// crash/finish handling, pause menu).
+#include <memory>
+#include <string>
+
+#include "core/app.hpp"
+#include "game/camera.hpp"
+#include "game/mission.hpp"
+#include "game/world.hpp"
+#include "physics/heli_physics.hpp"
+
+namespace rcsc {
+
+class SessionAudio;
+
+class GameSession : public Screen {
+public:
+    GameSession(App& app, const LevelInfo& level);
+    ~GameSession() override;
+
+    void update() override;
+    void render() override;
+    void onResume() override;
+
+private:
+    enum class Phase { Briefing, Countdown, Flying, Crashed, Finished };
+
+    void restart();
+    void uploadWorldResources();
+    void updateFlight(bool controlsEnabled);
+    void handleCrash(bool hitObstacle, const Vec3& pushAway);
+    void finish();
+    HeliControls readControls();
+    void fireShot();
+
+    void renderScene();
+    void renderHeli(const Vec3& position, const Mat3& orientation);
+    void renderShadow(const Vec3& position, const Mat3& orientation);
+    void renderHud();
+    void renderDebugOverlay();
+    void renderMarker();
+
+    LevelInfo level_;
+    std::unique_ptr<World> world_;
+    HeliPhysics physics_;
+    FlightCamera camera_;
+    std::unique_ptr<Mission> mission_;
+    std::unique_ptr<SessionAudio> audio_;
+
+    Phase phase_ = Phase::Briefing;
+    int phaseFrames_ = 0;       ///< frames spent in the current phase
+    int crashCount_ = 0;
+    float rotorAngle_ = 0;      ///< PSX units, time based like the original
+    float tailRotorAngle_ = 0;
+    HeliControls lastControls_;
+    std::string popupText_;
+    int popupFrames_ = 0;
+    std::vector<Vec3> shots_;   ///< active shot positions (visual)
+    std::vector<Vec3> shotVelocities_;
+    bool resultSubmitted_ = false;
+    MissionResult result_;
+};
+
+std::unique_ptr<Screen> makeGameplayScreen(App& app, const std::string& levelId);
+
+} // namespace rcsc
