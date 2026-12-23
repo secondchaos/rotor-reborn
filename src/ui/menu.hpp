@@ -11,6 +11,7 @@
 namespace rcsc {
 
 class HudRenderer;
+class UiAudio;
 
 struct MenuItem {
     std::string label;
@@ -28,8 +29,9 @@ public:
     MenuItem& addValue(const std::string& label, std::function<std::string()> value, std::function<void(int)> adjust);
     void clear() { items_.clear(); selected_ = 0; }
 
-    /// Handles navigation; returns true if an item was activated.
-    bool update(const InputState& input);
+    /// Handles navigation; returns true if an item was activated. Plays the
+    /// menu sounds if `sounds` is given.
+    bool update(const InputState& input, UiAudio* sounds = nullptr);
     void render(HudRenderer& hud, float top, float scale = 1.0f) const;
 
     int selected() const { return selected_; }

@@ -8,6 +8,7 @@
 #include "assets/extractor.hpp"
 #include "assets/game_data.hpp"
 #include "audio/audio_system.hpp"
+#include "audio/ui_audio.hpp"
 #include "core/log.hpp"
 #include "core/paths.hpp"
 #include "core/settings.hpp"
@@ -25,6 +26,7 @@ App::App(AppOptions options) : options_(std::move(options)) {}
 App::~App() {
     screens_.clear();
     pending_.clear();
+    uiAudio_.reset();
     hud_.reset();
     renderer_.reset();
     input_.reset();
@@ -178,6 +180,8 @@ int App::run() {
     context_.renderer = renderer_.get();
     context_.hud = hud_.get();
     context_.audio = audio_.get();
+    uiAudio_ = std::make_unique<UiAudio>(*audio_, *data_);
+    context_.uiAudio = uiAudio_.get();
     context_.input = input_.get();
     context_.data = data_.get();
     context_.settings = settings_.get();
@@ -217,11 +221,13 @@ int App::run() {
             input_->update(settings_->bindings, static_cast<float>(step));
             if (input_->state().wasPressed(ButtonAction::DebugOverlay)) context_.debugOverlay = !context_.debugOverlay;
             if (!screens_.empty()) screens_.back()->update();
+            uiAudio_->update();
             applyPendingScreenChanges();
             accumulator -= step;
             ++simulatedFrames;
         }
         if (screens_.empty()) break;
+        context_.interpolation = screenshotMode ? 1.0f : static_cast<float>(accumulator / step);
 
         // Draw from the topmost opaque screen upwards (overlays on top).
         size_t first = screens_.size() - 1;

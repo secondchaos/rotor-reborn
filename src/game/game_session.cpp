@@ -6,6 +6,7 @@
 
 #include "assets/game_data.hpp"
 #include "audio/session_audio.hpp"
+#include "audio/ui_audio.hpp"
 #include "core/log.hpp"
 #include "core/settings.hpp"
 #include "input/input_system.hpp"
@@ -66,7 +67,7 @@ public:
             app_.popScreen();
             return;
         }
-        menu_.update(in);
+        menu_.update(in, ctx().uiAudio);
     }
     void render() override {
         HudRenderer& hud = *ctx().hud;
@@ -94,6 +95,7 @@ GameSession::GameSession(App& app, const LevelInfo& level) : Screen(app), level_
     world_ = std::make_unique<World>(*ctx().data, level_, level_.chopperWad);
     uploadWorldResources();
     for (const auto& [name, tex] : world_->level().textures) ctx().hud->addTexture(tex);
+    ctx().uiAudio->stopMusic();
     audio_ = std::make_unique<SessionAudio>(*ctx().audio, *ctx().data, level_);
     restart();
 }
@@ -129,6 +131,10 @@ void GameSession::restart() {
     auto ground = [this](float x, float z) { return world_->groundHeight(x, z); };
     camera_.reset(static_cast<CameraMode>(mode), camStart, physics_.state().position, ground);
 
+    previousHeliPosition_ = physics_.state().position;
+    previousHeliOrientation_ = physics_.state().orientation;
+    previousCameraPosition_ = camera_.position();
+    previousCameraTarget_ = camera_.lookTarget();
     mission_ = createMission(*world_);
     phase_ = Phase::Briefing;
     phaseFrames_ = 0;
@@ -255,6 +261,10 @@ void GameSession::finish() {
 
 void GameSession::update() {
     const InputState& in = ctx().input->state();
+    previousHeliPosition_ = physics_.state().position;
+    previousHeliOrientation_ = physics_.state().orientation;
+    previousCameraPosition_ = camera_.position();
+    previousCameraTarget_ = camera_.lookTarget();
     ++phaseFrames_;
     if (popupFrames_ > 0) --popupFrames_;
     rotorAngle_ -= kMainRotorUnitsPerSecond * kFrameSeconds;
@@ -378,9 +388,10 @@ void GameSession::renderMarker() {
 void GameSession::renderScene() {
     Renderer& r = *ctx().renderer;
     r.beginFrame(ctx().screenWidth, ctx().screenHeight, world_->backgroundColor());
+    float t = std::clamp(ctx().interpolation, 0.0f, 1.0f);
     CameraView view;
-    view.eye = camera_.position();
-    view.target = camera_.lookTarget();
+    view.eye = lerp(previousCameraPosition_, camera_.position(), t);
+    view.target = lerp(previousCameraTarget_, camera_.lookTarget(), t);
     if (!ctx().options->fixedCamera.empty()) {
         float v[6] = {};
         std::sscanf(ctx().options->fixedCamera.c_str(), "%f,%f,%f,%f,%f,%f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]);
@@ -397,8 +408,14 @@ void GameSession::renderScene() {
         if (!o.entity->meshes.empty()) r.drawMesh(o.entity->meshes.front(), m);
     }
     const HeliState& s = physics_.state();
-    renderShadow(s.position, s.orientation);
-    renderHeli(s.position, s.orientation);
+    Vec3 heliPosition = lerp(previousHeliPosition_, s.position, t);
+    Mat3 heliOrientation;
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j)
+            heliOrientation.m[i][j] = previousHeliOrientation_.m[i][j] + (s.orientation.m[i][j] - previousHeliOrientation_.m[i][j]) * t;
+    heliOrientation.orthonormalize();
+    renderShadow(heliPosition, heliOrientation);
+    renderHeli(heliPosition, heliOrientation);
     for (const auto& shot : shots_) r.addDebugBox(shot, {6, 6, 6}, {1, 1, 0.3f});
     renderMarker();
     if (ctx().debugOverlay) {

@@ -54,6 +54,10 @@ private:
     float rotorAngle_ = 0;      ///< PSX units, time based like the original
     float tailRotorAngle_ = 0;
     HeliControls lastControls_;
+    // previous simulation state, for drawing between two steps
+    Vec3 previousHeliPosition_;
+    Mat3 previousHeliOrientation_;
+    Vec3 previousCameraPosition_, previousCameraTarget_;
     std::string popupText_;
     int popupFrames_ = 0;
     std::vector<Vec3> shots_;   ///< active shot positions (visual)

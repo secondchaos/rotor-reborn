@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "audio/ui_audio.hpp"
 #include "rendering/hud_renderer.hpp"
 
 namespace rcsc {
@@ -16,7 +17,7 @@ MenuItem& Menu::addValue(const std::string& label, std::function<std::string()> 
     return items_.back();
 }
 
-bool Menu::update(const InputState& in) {
+bool Menu::update(const InputState& in, UiAudio* sounds) {
     if (items_.empty()) return false;
     int count = static_cast<int>(items_.size());
     // Analog stick navigation with auto repeat, plus the d-pad/arrow buttons.
@@ -33,14 +34,19 @@ bool Menu::update(const InputState& in) {
         repeatFrames_ = 0;
     }
     if (vertical != 0) {
+        if (sounds) sounds->move();
         for (int i = 0; i < count; ++i) {
             selected_ = (selected_ + vertical + count) % count;
             if (items_[static_cast<size_t>(selected_)].enabled) break;
         }
     }
     MenuItem& item = items_[static_cast<size_t>(selected_)];
-    if (horizontal != 0 && item.adjust && item.enabled) item.adjust(horizontal);
+    if (horizontal != 0 && item.adjust && item.enabled) {
+        if (sounds) sounds->move();
+        item.adjust(horizontal);
+    }
     if (in.wasPressed(ButtonAction::Confirm) && item.enabled) {
+        if (sounds) sounds->confirm();
         if (item.activate) {
             item.activate();
             return true;

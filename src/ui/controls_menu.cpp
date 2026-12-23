@@ -66,7 +66,7 @@ public:
             app_.popScreen();
             return;
         }
-        menu_.update(in);
+        menu_.update(in, ctx().uiAudio);
     }
 
     void render() override {
@@ -196,7 +196,7 @@ public:
             app_.popScreen();
             return;
         }
-        menu_.update(in);
+        menu_.update(in, ctx().uiAudio);
     }
 
     void render() override {

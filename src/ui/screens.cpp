@@ -5,6 +5,7 @@
 
 #include "assets/extractor.hpp"
 #include "audio/audio_system.hpp"
+#include "audio/ui_audio.hpp"
 #include "core/settings.hpp"
 #include "game/game_session.hpp"
 #include "game/level_catalog.hpp"
@@ -98,12 +99,13 @@ public:
         menu_.setFooter("X: Level starten  Dreieck: zurueck");
     }
     void update() override {
+        ctx().uiAudio->startMusic();
         const InputState& in = ctx().input->state();
         if (in.wasPressed(ButtonAction::Back)) {
             app_.popScreen();
             return;
         }
-        menu_.update(in);
+        menu_.update(in, ctx().uiAudio);
     }
     void render() override {
         HudRenderer& hud = *ctx().hud;
@@ -143,13 +145,14 @@ public:
         });
     }
     void update() override {
+        ctx().uiAudio->startMusic();
         const InputState& in = ctx().input->state();
         if (in.wasPressed(ButtonAction::Back)) {
             app_.saveSettings();
             app_.popScreen();
             return;
         }
-        menu_.update(in);
+        menu_.update(in, ctx().uiAudio);
     }
     void render() override {
         HudRenderer& hud = *ctx().hud;
@@ -175,7 +178,10 @@ public:
         menu_.addAction("Beenden", [this] { app_.quit(); });
         menu_.setFooter("Inoffizielle Fan-Neuimplementierung");
     }
-    void update() override { menu_.update(ctx().input->state()); }
+    void update() override {
+        ctx().uiAudio->startMusic();
+        menu_.update(ctx().input->state(), ctx().uiAudio);
+    }
     void render() override {
         HudRenderer& hud = *ctx().hud;
         hud.begin(ctx().screenWidth, ctx().screenHeight);

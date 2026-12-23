@@ -39,6 +39,7 @@ add_library(rcsc_core STATIC
   src/assets/model.cpp
   src/assets/level_data.cpp
   src/assets/game_data.cpp
+  src/assets/psx_audio.cpp
   src/core/settings.cpp
   src/physics/heli_physics.cpp
   src/physics/collision.cpp
@@ -68,6 +69,7 @@ add_executable(rcstuntcopter
   src/rendering/hud_renderer.cpp
   src/audio/audio_system.cpp
   src/audio/session_audio.cpp
+  src/audio/ui_audio.cpp
   src/input/input_system.cpp
   src/game/game_session.cpp
   src/ui/menu.cpp
