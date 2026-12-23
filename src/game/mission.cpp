@@ -605,6 +605,21 @@ public:
         float along = planeIsX ? local.z : local.x;
         float alongLo = planeIsX ? lo.z : lo.x, alongHi = planeIsX ? hi.z : hi.x;
         int side = across >= 0 ? 1 : -1;
+        // Touching a post (within 100 units of either end of the goal, below
+        // its top) crashes the helicopter (MISSION_SCRIPTS.md 3.3).
+        for (const auto& g : goals_) {
+            const WorldObject& o = world.objects()[static_cast<size_t>(g)];
+            if (!o.entity) continue;
+            const Mesh& gm = o.entity->meshes.front();
+            bool alongX = (gm.boundsMax.x - gm.boundsMin.x) > (gm.boundsMax.z - gm.boundsMin.z);
+            for (float end : {alongX ? gm.boundsMin.x : gm.boundsMin.z, alongX ? gm.boundsMax.x : gm.boundsMax.z}) {
+                Vec3 postLocal = alongX ? Vec3{end, 0, (gm.boundsMin.z + gm.boundsMax.z) * 0.5f}
+                                        : Vec3{(gm.boundsMin.x + gm.boundsMax.x) * 0.5f, 0, end};
+                Vec3 post = o.position + o.rotation * (postLocal * kModelScale);
+                float top = o.position.y + gm.boundsMin.y * kModelScale;
+                if (lengthXZ(heli.position - post) < 100 && heli.position.y > top + 100) events.crash = true;
+            }
+        }
         bool between = along > alongLo && along < alongHi && local.y > lo.y;
         if (lastSide_ != 0 && side != lastSide_ && between) {
             ++trips_;

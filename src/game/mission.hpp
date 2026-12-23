@@ -39,6 +39,7 @@ struct MissionEvents {
     bool targetMissed = false;
     bool bonus = false;
     std::string message; ///< short popup text
+    bool crash = false;  ///< the rules crash the helicopter (e.g. goal post hit)
 };
 
 struct MissionResult {

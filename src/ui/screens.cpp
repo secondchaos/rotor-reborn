@@ -353,7 +353,18 @@ public:
     }
     void update() override {
         ctx().uiAudio->startMusic();
-        menu_.update(ctx().input->state(), ctx().uiAudio);
+        const InputState& in = ctx().input->state();
+        bool any = false;
+        for (bool b : in.pressed) any |= b;
+        idleFrames_ = any ? 0 : idleFrames_ + 1;
+        // Attract mode after DEMO_TIMEOUT (600 frames) without input.
+        if (idleFrames_ > 600) {
+            idleFrames_ = 0;
+            ctx().uiAudio->stopMusic();
+            app_.pushScreen(makeDemoScreen(app_));
+            return;
+        }
+        menu_.update(in, ctx().uiAudio);
     }
     void render() override {
         HudRenderer& hud = *ctx().hud;
@@ -366,6 +377,7 @@ public:
 
 private:
     Menu menu_;
+    int idleFrames_ = 0;
 };
 
 } // namespace

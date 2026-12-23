@@ -91,7 +91,7 @@ void GameSession::uploadWorldResources() {
     renderer.setTerrain(world_->level());
 }
 
-GameSession::GameSession(App& app, const LevelInfo& level) : Screen(app), level_(level) {
+GameSession::GameSession(App& app, const LevelInfo& level, bool demo) : Screen(app), demo_(demo), level_(level) {
     // Lessons use the trainer; everything else the helicopter chosen in the menu.
     if (level_.group != LevelGroup::Training) {
         const auto& choppers = selectableChoppers();
@@ -159,13 +159,32 @@ void GameSession::restart() {
     if (audio_) audio_->onRestart();
     // Skip the briefing when there is nothing to read.
     if (mission_->hud().briefing.empty()) phase_ = Phase::Countdown;
+    if (demo_) {
+        phase_ = Phase::Flying;
+        mission_->start();
+        camera_.setMode(CameraMode::Orbit, physics_.state().position, ground);
+    }
 }
 
 void GameSession::onResume() {
     if (audio_) audio_->setPaused(false);
 }
 
+HeliControls GameSession::demoControls() {
+    // Simple autopilot: climb to ~500 units above the floor and drift around.
+    const HeliState& s = physics_.state();
+    float floor = world_->groundHeight(s.position.x, s.position.z);
+    float height = floor - s.position.y;
+    HeliControls c;
+    c.throttle = std::clamp(0.75f + (500.0f - height) * 0.002f + s.velocity.y * 0.03f, 0.55f, 1.0f);
+    float t = static_cast<float>(phaseFrames_) * 0.02f;
+    c.yaw = 0.35f * std::sin(t * 0.7f);
+    c.pitch = height > 300 ? HeliPhysics::cyclicCurve(-0.6f * (0.5f + 0.5f * std::sin(t))) : 0.0f;
+    return c;
+}
+
 HeliControls GameSession::readControls() {
+    if (demo_) return demoControls();
     const InputState& in = ctx().input->state();
     HeliControls c;
     c.throttle = in.throttle;
@@ -318,6 +337,14 @@ void GameSession::update() {
         }
     }
 
+    if (demo_) {
+        bool anyButton = false;
+        for (bool b : in.pressed) anyButton |= b;
+        if (anyButton || phaseFrames_ > static_cast<int>(60 * kSimulationHz) || phase_ == Phase::Crashed) {
+            app_.popScreen();
+            return;
+        }
+    }
     if (phase_ != Phase::Finished && phase_ != Phase::Briefing && in.wasPressed(ButtonAction::Pause)) {
         if (audio_) audio_->setPaused(true);
         app_.pushScreen(std::make_unique<PauseMenu>(app_, [this] { restart(); }, [this] { app_.popScreen(); }));
@@ -350,6 +377,12 @@ void GameSession::update() {
         updateFlight(true);
         if (phase_ != Phase::Flying) break;
         MissionEvents events = mission_->update(*world_, physics_.state(), kFrameSeconds);
+        if (events.crash) {
+            popupText_ = "Pfosten!";
+            popupFrames_ = 40;
+            handleCrash(true, physics_.state().velocity * -30.0f);
+            break;
+        }
         if (events.targetReached) {
             popupText_ = events.message.empty() ? "Gut!" : events.message;
             popupFrames_ = 30;
@@ -544,6 +577,12 @@ bool GameSession::drawSprite(const std::string& name, float x, float y, float al
 
 void GameSession::renderHud() {
     HudRenderer& hud = *ctx().hud;
+    if (demo_) {
+        hud.begin(ctx().screenWidth, ctx().screenHeight);
+        hud.drawText("DEMO", 320, 420, {1, 0.9f, 0.3f, 1}, Align::Center, 1.2f);
+        hud.end();
+        return;
+    }
     const MissionHud& h = mission_->hud();
     const HeliState& s = physics_.state();
     hud.begin(ctx().screenWidth, ctx().screenHeight);
@@ -672,6 +711,14 @@ void GameSession::renderDebugOverlay() {
 void GameSession::render() {
     renderScene();
     renderHud();
+}
+
+std::unique_ptr<Screen> makeDemoScreen(App& app) {
+    // Demo flights through the fun flight courses (the original uses GI_DEMO).
+    static int next = 0;
+    const char* levels[] = {"ff1", "ff5", "ff3", "hov3", "ff8"};
+    const LevelInfo* info = findLevel(levels[next++ % 5]);
+    return std::make_unique<GameSession>(app, *info, true);
 }
 
 std::unique_ptr<Screen> makeGameplayScreen(App& app, const std::string& levelId) {

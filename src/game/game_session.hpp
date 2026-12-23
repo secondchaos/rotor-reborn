@@ -17,7 +17,9 @@ class SessionAudio;
 
 class GameSession : public Screen {
 public:
-    GameSession(App& app, const LevelInfo& level);
+    /// `demo`: attract mode - an autopilot flies, the camera orbits, any
+    /// button returns to the title.
+    GameSession(App& app, const LevelInfo& level, bool demo = false);
     ~GameSession() override;
 
     void update() override;
@@ -48,6 +50,8 @@ private:
     bool drawSprite(const std::string& name, float x = -1, float y = -1, float alpha = 1.0f);
     const SpriteDef* findSprite(const std::string& name) const;
 
+    HeliControls demoControls();
+    bool demo_ = false;
     LevelInfo level_;
     std::unique_ptr<World> world_;
     HeliPhysics physics_;
@@ -76,5 +80,6 @@ private:
 };
 
 std::unique_ptr<Screen> makeGameplayScreen(App& app, const std::string& levelId);
+std::unique_ptr<Screen> makeDemoScreen(App& app);
 
 } // namespace rcsc
