@@ -59,4 +59,6 @@ behaviour families:
 * Implemented: lesson grades (6 positions, rating vs TIMEGLD/TIMESLV, grade formula), lesson time limits, start pad time bonus, shooting accuracy bonus, EARNINGS_GOAL, goal-post trips with countdown (sla1/2), barn score.
 * Fuel: 256 units from the start pad, used at `extra[4]`(16.16)/256 × throttle per frame once the helicopter left the start (the original's consumption function is unknown, this is an approximation); engine cut at 0; unused-fuel bonus `p1 × fuel/256`.
 * Animal targets (`CODE_TARGET`) need `p1` hits and pay `p3`.
-* Not implemented: stunt combo multiplier, goal-post hits. Goal-post medal thresholds (10/6/3 trips) and the barn speed factor are own choices.
+* Goal-post hits crash the helicopter.
+* Stunt combo: a target completed while N stunts are in progress pays N × its points extra. The stunt definition (inverted, pirouette > 20 units/frame, flip/roll > 15 units/frame) is our own, the original tracker was not analysed.
+* Attract mode: after 600 idle frames on the title an autopilot demo flight runs with the orbit camera. Goal-post medal thresholds (10/6/3 trips) and the barn speed factor are own choices.

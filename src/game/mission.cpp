@@ -202,6 +202,12 @@ public:
                     events.message = "Perfekt!";
                 }
                 score_ += points;
+                // Stunt combo: targets completed during stunts pay extra.
+                int stunts = stuntsInProgress(heli);
+                if (stunts > 0) {
+                    score_ += points * stunts;
+                    events.message = "Stunt-Bonus x" + std::to_string(stunts);
+                }
                 WorldObject& o = world.objects()[static_cast<size_t>(obj.objectIndex)];
                 o.state = 1;
                 if (obj.kind == ObjectiveKind::Pop) o.pop();
@@ -265,6 +271,18 @@ public:
     }
 
 private:
+    /// Number of stunts being performed right now. The original's stunt
+    /// tracker was not analysed; own definition: inverted flight, fast
+    /// pirouette, flip or roll in progress (rates in PSX units per frame).
+    static int stuntsInProgress(const HeliState& heli) {
+        Vec3 up = heli.orientation * Vec3{0, -1, 0};
+        int n = 0;
+        if (up.y > 0.3f) ++n; // upside down (Y points down)
+        if (std::fabs(heli.angularVelocity.y) > 20.0f) ++n;
+        if (std::fabs(heli.angularVelocity.x) > 15.0f || std::fabs(heli.angularVelocity.z) > 15.0f) ++n;
+        return n;
+    }
+
     /// End of course bonuses of the start pad and the earnings goal.
     void finishCourse() {
         if (fuelBonus_ > 0) {

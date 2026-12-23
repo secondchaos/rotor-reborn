@@ -1,6 +1,6 @@
 # Progress
 
-## Overall: ~85 % (feature complete for single player; refinement items below)
+## Overall: ~88 % (feature complete for single player; refinement items below)
 
 ### Done
 - Disc analysis: ISO-9660, DATA.CAT catalog, WAD container and record types
@@ -37,9 +37,9 @@
   scoring, lesson grades, bonuses, earnings goal, goal posts, barn
 
 ### Open
-- Stunt combo multiplier, goal-post hits
+- Exact original stunt tracker (own definition used)
 - Object animations driven by scripts (birds, tractor, rotating parts)
-- Attract mode / demo replay, 2-player mode of the original
+- Original demo replays (VCR data), 2-player mode of the original
 - Physics tuning once measurements are available
 
 ### Known issues / risks
