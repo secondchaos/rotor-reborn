@@ -27,6 +27,8 @@ public:
     bool hasGamepad() const { return controller_ != nullptr; }
     std::string gamepadName() const;
     void selectGamepad(int index);
+    /// Force feedback like the original's Dual Shock use (0..1 strength).
+    void rumble(float strength, int milliseconds);
     int connectedGamepadCount() const;
 
     /// Capture mode: the next key/button/axis movement is reported instead of

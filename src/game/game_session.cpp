@@ -222,6 +222,7 @@ void GameSession::handleCrash(bool hitObstacle, const Vec3& pushAway) {
         auto ground = [this](float x, float z) { return world_->groundHeight(x, z); };
         if (camera_.mode() != CameraMode::WalkingPilot) camera_.setMode(CameraMode::WalkingPilot, s.position, ground);
         if (audio_) audio_->playEvent(SessionAudio::Event::Crash);
+        ctx().input->rumble(1.0f, 600);
     }
 }
 
@@ -273,6 +274,7 @@ void GameSession::updateFlight(bool controlsEnabled) {
             effects_.emitSmoke(physics_.localToWorld({0, -10, -60}), kFrameSeconds);
     }
     if (hit) effects_.emitSparks(s.position, 6);
+    if (s.touchedDown && s.impactSpeed > 4) ctx().input->rumble(std::min(s.impactSpeed / 24.0f, 1.0f), 150);
     effects_.update(kFrameSeconds, [&world](float x, float z) { return world.groundHeight(x, z); });
 }
 

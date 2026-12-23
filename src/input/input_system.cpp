@@ -1,5 +1,6 @@
 #include "input/input_system.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <sstream>
 
@@ -36,6 +37,12 @@ std::string InputSystem::gamepadName() const {
     if (!controller_) return "none";
     const char* name = SDL_GameControllerName(controller_);
     return name ? name : "game controller";
+}
+
+void InputSystem::rumble(float strength, int milliseconds) {
+    if (!controller_) return;
+    auto value = static_cast<Uint16>(std::clamp(strength, 0.0f, 1.0f) * 65535.0f);
+    SDL_GameControllerRumble(controller_, value, value, static_cast<Uint32>(milliseconds));
 }
 
 int InputSystem::connectedGamepadCount() const {
