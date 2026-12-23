@@ -77,6 +77,11 @@ private:
     std::vector<Vec3> shotVelocities_;
     bool resultSubmitted_ = false;
     MissionResult result_;
+    // two player mode (turns): results of both players
+    int currentPlayer_ = 0;
+    MissionResult playerResults_[2];
+    int playersAtStart_ = 1;
+    int winner() const;
 };
 
 std::unique_ptr<Screen> makeGameplayScreen(App& app, const std::string& levelId);

@@ -50,6 +50,13 @@ behaviour families:
 * Rings: `p3 × (1 − d/r)`; checkpoints: 3-D distance below `extra[4]`, points `p3`.
 * Balloons/targets: 1000 per pop.
 
+## Two players
+
+The original offers a "2 Player Game" (loading picture `img_p2`); how it works
+could not be derived from the data. Decision for this project: hot seat. In
+the title menu "Spieler: 2"; both players fly the same level in turns, then
+the result screen compares them (completed, medal, points, time).
+
 ## Known differences / TODO
 
 * Mission details that live in the original per-level behaviour code are

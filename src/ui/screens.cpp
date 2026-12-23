@@ -346,6 +346,8 @@ public:
         menu_.addAction("Flugschule", [this] { app_.pushScreen(std::make_unique<LevelSelectScreen>(app_, LevelGroup::Training)); });
         menu_.addAction("Missionen", [this] { app_.pushScreen(std::make_unique<LevelSelectScreen>(app_, LevelGroup::Challenge)); });
         menu_.addAction("Freiflug", [this] { app_.pushScreen(std::make_unique<LevelSelectScreen>(app_, LevelGroup::FunFlight)); });
+        menu_.addValue("Spieler", [this] { return std::to_string(ctx().playerCount); },
+                       [this](int) { ctx().playerCount = ctx().playerCount == 1 ? 2 : 1; });
         menu_.addAction("Optionen", [this] { app_.pushScreen(makeOptionsMenu(app_)); });
         menu_.addAction("Steuerung", [this] { app_.pushScreen(makeControlsMenu(app_)); });
         menu_.addAction("Beenden", [this] { app_.quit(); });

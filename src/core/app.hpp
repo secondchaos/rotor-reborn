@@ -48,6 +48,7 @@ struct AppContext {
     int screenWidth = 0;
     int screenHeight = 0;
     bool debugOverlay = false;
+    int playerCount = 1; ///< 2 = players take turns on the same level (hot seat)
     float framesPerSecond = 0;
     /// Fraction (0..1) of the next simulation step that has already elapsed
     /// when a frame is drawn; screens blend between the last two states.

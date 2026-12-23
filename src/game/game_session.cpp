@@ -140,6 +140,7 @@ void GameSession::restart() {
     previousHeliOrientation_ = physics_.state().orientation;
     previousCameraPosition_ = camera_.position();
     previousCameraTarget_ = camera_.lookTarget();
+    if (currentPlayer_ == 0) playersAtStart_ = ctx().playerCount;
     effects_.bind(world_->level());
     effects_.clear();
     wrecked_ = false;
@@ -300,10 +301,22 @@ void GameSession::updateFlight(bool controlsEnabled) {
     effects_.update(kFrameSeconds, [&world](float x, float z) { return world.groundHeight(x, z); });
 }
 
+int GameSession::winner() const {
+    const LevelRecord& a = playerResults_[0].record;
+    const LevelRecord& b = playerResults_[1].record;
+    if (a.completed != b.completed) return a.completed ? 0 : 1;
+    if (a.medal != b.medal) return a.medal > b.medal ? 0 : 1;
+    if (a.bestScore != b.bestScore) return a.bestScore > b.bestScore ? 0 : 1;
+    if (a.bestTimeSeconds != b.bestTimeSeconds && a.bestTimeSeconds > 0 && b.bestTimeSeconds > 0)
+        return a.bestTimeSeconds < b.bestTimeSeconds ? 0 : 1;
+    return -1; // draw
+}
+
 void GameSession::finish() {
     phase_ = Phase::Finished;
     phaseFrames_ = 0;
     result_ = mission_->result();
+    playerResults_[currentPlayer_] = result_;
     if (!resultSubmitted_) {
         resultSubmitted_ = true;
         if (result_.record.completed) {
@@ -398,7 +411,11 @@ void GameSession::update() {
     case Phase::Finished:
         updateFlight(false);
         if (phaseFrames_ > 20) {
-            if (in.wasPressed(ButtonAction::Confirm)) restart();
+            if (in.wasPressed(ButtonAction::Confirm)) {
+                // Two players: the second player flies next, then both start over.
+                if (playersAtStart_ == 2) currentPlayer_ = currentPlayer_ == 0 ? 1 : 0;
+                restart();
+            }
             else if (in.wasPressed(ButtonAction::Back)) app_.popScreen();
         }
         break;
@@ -595,6 +612,7 @@ void GameSession::renderHud() {
     if (phase_ == Phase::Briefing) {
         hud.fillRect(60, 90, 520, 300, {0, 0, 0.1f, 0.65f});
         text(h.title, 320, 105, yellow, Align::Center, 1.2f);
+        if (playersAtStart_ == 2) text("Spieler " + std::to_string(currentPlayer_ + 1), 320, 135, white, Align::Center, 0.8f);
         float y = 160;
         for (const auto& line : h.briefing) {
             text(line, 320, y, white, Align::Center, 0.8f);
@@ -604,6 +622,7 @@ void GameSession::renderHud() {
         else text("X = Start", 260, 350, yellow, Align::Center, 0.7f);
         text("Dreieck = Zurueck", 470, 350, yellow, Align::Center, 0.7f);
     } else {
+        if (playersAtStart_ == 2) text("SPIELER " + std::to_string(currentPlayer_ + 1), 320, 60, yellow, Align::Center, 0.8f);
         // clock and objective (top), status line (bottom)
         text(formatClock(h.timeSeconds), 620, 20, white, Align::Right);
         text(h.objective, 20, 20, white, Align::Left, 0.7f);
@@ -660,6 +679,22 @@ void GameSession::renderHud() {
     if (phase_ == Phase::Finished) {
         bool success = result_.status == MissionStatus::Succeeded;
         hud.fillRect(100, 120, 440, 240, {0, 0, 0.1f, 0.75f});
+        if (playersAtStart_ == 2 && currentPlayer_ == 1) {
+            text("ERGEBNIS", 320, 135, yellow, Align::Center, 1.3f);
+            for (int p = 0; p < 2; ++p) {
+                const MissionResult& pr = playerResults_[p];
+                std::string line = "Spieler " + std::to_string(p + 1) + ": " +
+                                   (pr.record.completed ? medalName(pr.record.medal) : "nicht geschafft") + ", " +
+                                   std::to_string(pr.record.bestScore) + " Punkte";
+                text(line, 320, 195.0f + 40.0f * static_cast<float>(p), white, Align::Center, 0.8f);
+            }
+            int w = winner();
+            text(w < 0 ? "Unentschieden!" : "Sieger: Spieler " + std::to_string(w + 1), 320, 285, yellow, Align::Center, 1.0f);
+            text("X = Neue Runde      Dreieck = Menue", 320, 325, yellow, Align::Center, 0.7f);
+            if (ctx().debugOverlay) renderDebugOverlay();
+            hud.end();
+            return;
+        }
         text(success ? "GESCHAFFT!" : "NICHT GESCHAFFT", 320, 135, success ? yellow : Color{1, 0.4f, 0.3f, 1}, Align::Center, 1.3f);
         float y = 190;
         for (const auto& line : result_.summary) {
@@ -667,7 +702,8 @@ void GameSession::renderHud() {
             y += 32;
         }
         if (success) text(std::string("Medaille: ") + medalName(result_.record.medal), 320, y, yellow, Align::Center, 0.9f);
-        text("X = Nochmal      Dreieck = Menue", 320, 325, yellow, Align::Center, 0.7f);
+        text(playersAtStart_ == 2 ? "X = Spieler 2 ist dran      Dreieck = Menue" : "X = Nochmal      Dreieck = Menue", 320, 325,
+             yellow, Align::Center, 0.7f);
     }
     if (ctx().debugOverlay) renderDebugOverlay();
     hud.end();
