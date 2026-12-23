@@ -36,6 +36,16 @@ ctest --test-dir build        # unit tests
 
 Optional sanitizer build: `cmake -S . -B build-asan -DRCSC_SANITIZE=ON`.
 
+Quick start without remembering the commands: `./run.sh` builds a release
+version (into `build-release/`) on first use and starts the game; options are
+passed through (`./run.sh --level trn1`).
+
+Installation for the current user (binary, extractor, desktop entry):
+
+```sh
+cmake --install build --prefix ~/.local
+```
+
 ## Providing the game data
 
 You need a 1:1 image of your original disc (`.cue` + `.bin`, MODE2/2352). The

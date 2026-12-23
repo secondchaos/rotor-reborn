@@ -111,3 +111,11 @@ add_executable(rcsc_tests
 target_compile_options(rcsc_tests PRIVATE ${RCSC_WARNINGS})
 target_link_libraries(rcsc_tests PRIVATE rcsc_core)
 add_test(NAME unit_tests COMMAND rcsc_tests)
+
+# ---------------------------------------------------------------------------
+# Installation: cmake --install build --prefix ~/.local
+# ---------------------------------------------------------------------------
+include(GNUInstallDirs)
+install(TARGETS rcstuntcopter rcsc-extract RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES packaging/rcstuntcopter.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES README.md LICENSE DESTINATION ${CMAKE_INSTALL_DOCDIR})
