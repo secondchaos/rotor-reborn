@@ -1,0 +1,301 @@
+#include "game/mission.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <random>
+#include <set>
+
+#include "game/world.hpp"
+#include "physics/heli_physics.hpp"
+
+namespace rcsc {
+namespace {
+
+std::string formatSeconds(float seconds) {
+    int total = static_cast<int>(seconds * 100.0f);
+    char buffer[32];
+    std::snprintf(buffer, sizeof buffer, "%02d:%02d.%02d", total / 6000, (total / 100) % 60, total % 100);
+    return buffer;
+}
+
+enum class ObjectiveKind { Hover, Land, PassThrough, Pop };
+
+struct Objective {
+    ObjectiveKind kind;
+    int objectIndex;
+    Vec3 center;
+    float radius;      ///< horizontal radius of the trigger area
+    float halfHeight;  ///< vertical extent (pass-through/pop)
+    bool done = false;
+    int points = 0;
+};
+
+/// Horizontal radius of an object's first mesh in world units.
+float objectRadius(const WorldObject& o) {
+    if (!o.entity || o.entity->meshes.empty()) return 200;
+    const Mesh& m = o.entity->meshes.front();
+    float rx = std::max(std::fabs(m.boundsMin.x), std::fabs(m.boundsMax.x)) * std::fabs(o.placement.scale.x);
+    float rz = std::max(std::fabs(m.boundsMin.z), std::fabs(m.boundsMax.z)) * std::fabs(o.placement.scale.z);
+    return std::max(std::max(rx, rz) * kModelScale, 40.0f);
+}
+
+Vec3 objectCenter(const WorldObject& o) {
+    if (!o.entity || o.entity->meshes.empty()) return o.position;
+    const Mesh& m = o.entity->meshes.front();
+    Vec3 local = (m.boundsMin + m.boundsMax) * 0.5f;
+    Vec3 scaled{local.x * o.placement.scale.x, local.y * o.placement.scale.y, local.z * o.placement.scale.z};
+    return o.position + o.rotation * (scaled * kModelScale);
+}
+
+float objectHalfHeight(const WorldObject& o) {
+    if (!o.entity || o.entity->meshes.empty()) return 150;
+    const Mesh& m = o.entity->meshes.front();
+    return std::max((m.boundsMax.y - m.boundsMin.y) * 0.5f * std::fabs(o.placement.scale.y) * kModelScale, 60.0f);
+}
+
+bool isHoverScript(const std::string& s) { return s == "CODE_HOVER"; }
+bool isLandScript(const std::string& s) { return s == "CODE_LANDING" || s == "CODE_PADSEQ" || s == "CODE_PADCLOCK"; }
+bool isPassScript(const std::string& s) {
+    static const std::set<std::string> v = {"CODE_RINGS", "CODE_RINGFREE", "CODE_CHECKPNT", "CODE_GATES",
+                                            "CODE_GOALPOST", "CODE_HOOPS"};
+    return v.contains(s);
+}
+bool isPopScript(const std::string& s) {
+    static const std::set<std::string> v = {"CODE_BLUBALL", "CODE_TBALLN", "CODE_BALLOONS", "CODE_TARGET", "CODE_ORB"};
+    return v.contains(s);
+}
+
+/// Generic objective based mission used by all level kinds: hover over pads,
+/// fly through rings/gates, pop balloons, land on target pads, then (if the
+/// level has one) land on the end pad. Medals from the level's time limits.
+class ObjectiveMission : public Mission {
+public:
+    explicit ObjectiveMission(World& world) {
+        const LevelData& level = world.level();
+        const LevelInfo& info = world.info();
+        hud_.title = std::string(missionKindName(info.kind)) + " " + std::to_string(info.number);
+        for (const auto& t : level.texts)
+            if (t.name.starts_with("TXT_MISSION")) hud_.briefing.push_back(t.text);
+        setTimeLimits(level.var("TIMEGLD"), level.var("TIMESLV"), level.var("TIMEBRZ"));
+        hoverSeconds_ = std::max(1, level.var("HOVER_MATCH_SECS", 3));
+        if (info.kind == MissionKind::Hover) hoverSeconds_ = 3;
+        shooting_ = level.var("SHOOTING") != 0;
+
+        auto& objects = world.objects();
+        int startPad = -1;
+        for (size_t i = 0; i < objects.size(); ++i) {
+            const WorldObject& o = objects[i];
+            const std::string& s = o.placement.script;
+            Objective obj{ObjectiveKind::Pop, static_cast<int>(i), objectCenter(o), objectRadius(o), objectHalfHeight(o)};
+            if (isHoverScript(s)) {
+                obj.kind = ObjectiveKind::Hover;
+                obj.center = o.position;
+                obj.points = o.placement.params[3];
+            } else if (isLandScript(s)) {
+                // The first landing pad is where the helicopter starts.
+                obj.kind = ObjectiveKind::Land;
+                obj.center = o.position;
+                bool isStart = startPad < 0 && length(Vec3{o.position.x - world.startPosition().x, 0,
+                                                            o.position.z - world.startPosition().z}) < obj.radius;
+                if (isStart) {
+                    startPad = static_cast<int>(i);
+                    continue;
+                }
+                if (o.placement.entityName == "ENT_HPADEND") {
+                    endPad_ = obj;
+                    hasEndPad_ = true;
+                    continue;
+                }
+            } else if (isPassScript(s)) {
+                obj.kind = ObjectiveKind::PassThrough;
+            } else if (isPopScript(s)) {
+                obj.kind = ObjectiveKind::Pop;
+            } else {
+                continue;
+            }
+            objectives_.push_back(obj);
+        }
+        // Hover missions visit the pads in a random order, one at a time.
+        if (info.kind == MissionKind::Hover) {
+            std::mt19937 rng(std::random_device{}());
+            std::shuffle(objectives_.begin(), objectives_.end(), rng);
+            sequential_ = true;
+        }
+        if (objectives_.empty() && !hasEndPad_) freeFlight_ = true;
+        hud_.objective = describeObjective();
+        hud_.timeLimitSeconds = static_cast<float>(bronzeTime_);
+    }
+
+    MissionEvents update(World& world, const HeliState& heli, float dt) override {
+        MissionEvents events;
+        if (status_ != MissionStatus::Running) return events;
+        elapsed_ += dt;
+        hud_.timeSeconds = elapsed_;
+        hud_.hoverProgress = -1;
+
+        bool allDone = true;
+        for (auto& obj : objectives_) {
+            if (obj.done) continue;
+            if (sequential_ && &obj != firstOpen()) {
+                allDone = false;
+                continue;
+            }
+            if (checkObjective(obj, heli, dt)) {
+                obj.done = true;
+                score_ += obj.points > 0 ? obj.points : 1000;
+                world.objects()[static_cast<size_t>(obj.objectIndex)].state = 1;
+                if (obj.kind == ObjectiveKind::Pop) world.objects()[static_cast<size_t>(obj.objectIndex)].visible = false;
+                events.targetReached = true;
+                hoverTimer_ = 0;
+            } else {
+                allDone = false;
+            }
+        }
+        int done = static_cast<int>(std::count_if(objectives_.begin(), objectives_.end(), [](const Objective& o) { return o.done; }));
+        hud_.progressText = objectives_.empty() ? "" : std::to_string(done) + " / " + std::to_string(objectives_.size());
+        hud_.score = score_;
+
+        if (allDone && !freeFlight_) {
+            if (hasEndPad_ && !endPad_.done) {
+                if (checkObjective(endPad_, heli, dt)) endPad_.done = true;
+            } else {
+                status_ = MissionStatus::Succeeded;
+            }
+        }
+        updateMarker(allDone);
+        hud_.objective = describeObjective();
+        return events;
+    }
+
+    bool onShot(World& world, const Vec3& from, const Vec3& direction) override {
+        if (!shooting_) return false;
+        for (auto& obj : objectives_) {
+            if (obj.done || obj.kind != ObjectiveKind::Pop) continue;
+            // Ray / sphere test.
+            Vec3 toTarget = obj.center - from;
+            float along = dot(toTarget, direction);
+            if (along < 0 || along > 6000) continue;
+            Vec3 closest = from + direction * along;
+            if (length(closest - obj.center) < obj.radius + 40) {
+                obj.done = true;
+                score_ += 1000;
+                world.objects()[static_cast<size_t>(obj.objectIndex)].visible = false;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    MissionResult result() const override {
+        MissionResult r = Mission::result();
+        r.record.bestScore = score_;
+        if (status_ == MissionStatus::Succeeded) {
+            r.record.bestTimeSeconds = elapsed_;
+            r.summary.push_back("Zeit: " + formatSeconds(elapsed_));
+        }
+        if (!objectives_.empty()) r.summary.push_back("Ziele: " + hud_.progressText);
+        return r;
+    }
+
+private:
+    Objective* firstOpen() {
+        for (auto& o : objectives_)
+            if (!o.done) return &o;
+        return nullptr;
+    }
+
+    bool checkObjective(const Objective& obj, const HeliState& heli, float dt) {
+        Vec3 d = heli.position - obj.center;
+        float horizontal = std::hypot(d.x, d.z);
+        switch (obj.kind) {
+        case ObjectiveKind::Hover: {
+            // Hover above the pad (not touching it) for a few seconds.
+            bool above = horizontal < obj.radius * 0.8f && !heli.onGround && heli.position.y < obj.center.y - 60;
+            hoverTimer_ = above ? hoverTimer_ + dt : 0;
+            if (above) hud_.hoverProgress = std::min(hoverTimer_ / static_cast<float>(hoverSeconds_), 1.0f);
+            return hoverTimer_ >= static_cast<float>(hoverSeconds_);
+        }
+        case ObjectiveKind::Land:
+            return heli.onGround && horizontal < obj.radius && std::fabs(d.y) < 300;
+        case ObjectiveKind::PassThrough:
+        case ObjectiveKind::Pop:
+            return horizontal < obj.radius && std::fabs(d.y) < obj.halfHeight + 60;
+        }
+        return false;
+    }
+
+    void updateMarker(bool allDone) {
+        hud_.hasMarker = false;
+        const Objective* target = nullptr;
+        if (allDone && hasEndPad_ && !endPad_.done) target = &endPad_;
+        else
+            for (const auto& o : objectives_)
+                if (!o.done) {
+                    target = &o;
+                    break;
+                }
+        if (target) {
+            hud_.hasMarker = true;
+            hud_.markerPosition = target->center;
+        }
+    }
+
+    std::string describeObjective() const {
+        if (freeFlight_) return "Freier Flug";
+        const Objective* next = nullptr;
+        for (const auto& o : objectives_)
+            if (!o.done) {
+                next = &o;
+                break;
+            }
+        if (!next) return hasEndPad_ ? "Auf dem Zielfeld landen" : "Geschafft!";
+        switch (next->kind) {
+        case ObjectiveKind::Hover: return "3 Sekunden ueber dem Feld schweben";
+        case ObjectiveKind::Land: return "Auf dem Landefeld landen";
+        case ObjectiveKind::PassThrough: return "Durch alle Tore fliegen";
+        case ObjectiveKind::Pop: return shooting_ ? "Alle Ziele abschiessen" : "Alle Ballons zerplatzen";
+        }
+        return "";
+    }
+
+    std::vector<Objective> objectives_;
+    Objective endPad_{ObjectiveKind::Land, -1, {}, 0, 0};
+    bool hasEndPad_ = false;
+    bool sequential_ = false;
+    bool freeFlight_ = false;
+    bool shooting_ = false;
+    int hoverSeconds_ = 3;
+    float hoverTimer_ = 0;
+    float elapsed_ = 0;
+    int score_ = 0;
+};
+
+} // namespace
+
+void Mission::setTimeLimits(int gold, int silver, int bronze) {
+    goldTime_ = gold;
+    silverTime_ = silver;
+    bronzeTime_ = bronze;
+}
+
+Medal Mission::medalForTime(float seconds) const {
+    if (goldTime_ > 0 && seconds <= static_cast<float>(goldTime_)) return Medal::Gold;
+    if (silverTime_ > 0 && seconds <= static_cast<float>(silverTime_)) return Medal::Silver;
+    if (bronzeTime_ > 0 && seconds <= static_cast<float>(bronzeTime_)) return Medal::Bronze;
+    if (goldTime_ == 0 && silverTime_ == 0 && bronzeTime_ == 0) return Medal::Bronze;
+    return Medal::None;
+}
+
+MissionResult Mission::result() const {
+    MissionResult r;
+    r.status = status_;
+    r.record.completed = status_ == MissionStatus::Succeeded;
+    if (r.record.completed) r.record.medal = medalForTime(hud_.timeSeconds);
+    if (status_ == MissionStatus::Failed) r.summary.push_back(failReason_);
+    return r;
+}
+
+std::unique_ptr<Mission> createMission(World& world) { return std::make_unique<ObjectiveMission>(world); }
+
+} // namespace rcsc
