@@ -1,0 +1,51 @@
+# Game mechanics
+
+## Game structure
+
+| Group | Levels | Content |
+|---|---|---|
+| Flugschule (training) | `trn1`–`trn10` | lessons with an instructor helicopter: throttle, rudder, cyclic, tiles, shooting balloons, popping balloons, the barn |
+| Missionen (challenge) | `hov1–5`, `lan1–5`, `sho1–5`, `sla1–5`, `tar1–5`, `bonus` | five rows of hover, landing, shooting, slalom and target missions plus a bonus level (26 loading pictures `gi_one01..26`) |
+| Freiflug (fun flight) | `ff1`–`ff10` | open courses with music, balloons, rings and checkpoints |
+
+Levels are fully data driven: a level WAD contains its settings (variables),
+the object placements with a behaviour script name and parameters, textures,
+models and the terrain.
+
+## Objects and behaviour scripts
+
+Each placed object names a behaviour (`CODE_*`). The original implements
+them as relocatable MIPS code inside the WAD; this project re-implements the
+behaviour families:
+
+| Family | Scripts | Behaviour here |
+|---|---|---|
+| floor | `CODE_FLOOR`, `CODE_LANDING`, `CODE_HOVER`, `CODE_PADSEQ`, `CODE_PADCLOCK`, `CODE_ISLAND` | surfaces the helicopter can stand on |
+| obstacle | `CODE_OBSTACLE`, `CODE_LTOWER`, `CODE_TRACTOR1`, `CODE_WINDMILL` | solid boxes; touching one crashes the helicopter |
+| hover target | `CODE_HOVER` | hover above the pad for 3 seconds (pads visited in random order) |
+| landing target | `CODE_LANDING` (except the start pad) | land with all skids on the pad |
+| fly-through | `CODE_RINGS`, `CODE_RINGFREE`, `CODE_CHECKPNT`, `CODE_GATES`, `CODE_GOALPOST`, `CODE_HOOPS` | pass through the object |
+| pop / shoot | `CODE_BLUBALL`, `CODE_TBALLN`, `CODE_BALLOONS`, `CODE_TARGET`, `CODE_ORB` | touch it (or shoot it in `SHOOTING` levels) |
+| scenery | `CODE_NOTHING_S`, `CODE_CLOUDS`, `CODE_DEBUG`, ... | drawn only |
+| markers | `ENT_NODE`, `CODE_MARK`, `CODE_IBOX*` | invisible |
+
+## Mission flow
+
+1. Briefing with the mission text (`TXT_MISSION*` records), confirm to start.
+2. "Ready? Go!" (original `READY_SHOW_TIME` / `GO_SHOW_TIME` = 30 frames).
+3. Flight. The clock runs in real time (original: 50 ticks/s).
+4. Success when all targets are done (and the end pad `ENT_HPADEND`, if the
+   level has one, was landed on). A crash (rotor or tail touching the
+   ground, or hitting an obstacle) ends the attempt after 4 seconds, as in the
+   original.
+5. Result: time and medal. Medals come from the level's `TIMEGLD`,
+   `TIMESLV`, `TIMEBRZ` (seconds); levels without times give bronze for
+   completion. Best results are saved.
+
+## Known differences / TODO
+
+* Mission details that live in the original per-level behaviour code are
+  approximated (e.g. landing scores "high-speed landings", slalom "trips in
+  90 seconds", the barn lesson, the training grades A–F). These are being
+  refined level by level.
+* Scoring (`EARNINGS_GOAL`, `TALLY_SCORE_ON`) is simplified.
