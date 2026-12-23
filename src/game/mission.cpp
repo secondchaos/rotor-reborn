@@ -30,6 +30,9 @@ struct Objective {
     bool done = false;
     int points = 0;
     int order = 0; ///< course position (checkpoints, gates, landing pads)
+    float holdSeconds = 3;       ///< hover time
+    float sphereRadius = 0;      ///< > 0: 3-D trigger distance (checkpoints)
+    bool accuracyScoring = false; ///< points * (1 - distance / radius)
     int phase = 0; ///< 0 = main targets, 1 = landing pads afterwards
 };
 
@@ -92,9 +95,13 @@ public:
             const std::string& s = o.placement.script;
             Objective obj{ObjectiveKind::Pop, static_cast<int>(i), objectCenter(o), objectRadius(o), objectHalfHeight(o)};
             if (isHoverScript(s)) {
+                // MISSION_SCRIPTS.md: radius 280, hold extra[4] seconds,
+                // points p3 scaled by the steadiness of the height.
                 obj.kind = ObjectiveKind::Hover;
                 obj.center = o.position;
+                obj.radius = 280;
                 obj.points = o.placement.params[3];
+                obj.holdSeconds = o.placement.extra[4] > 0 ? static_cast<float>(o.placement.extra[4]) : 3.0f;
             } else if (isLandScript(s)) {
                 // Landing pad parameter 5: low byte 0 = start pad, 1.. =
                 // order in which the pads have to be landed on (after all
@@ -106,6 +113,7 @@ public:
                 obj.order = order;
                 obj.phase = 1;
                 obj.points = o.placement.params[2];
+                obj.accuracyScoring = true;
                 landings.push_back(obj);
                 continue;
             } else if (isPassScript(s)) {
@@ -115,8 +123,12 @@ public:
                     obj.order = o.placement.params[5];
                     ordered = true;
                 }
+                obj.points = o.placement.params[3];
+                if (s == "CODE_CHECKPNT" && o.placement.extra[4] > 0) obj.sphereRadius = static_cast<float>(o.placement.extra[4]);
+                if (s == "CODE_RINGS") obj.accuracyScoring = true;
             } else if (isPopScript(s)) {
                 obj.kind = ObjectiveKind::Pop;
+                obj.points = 1000;
             } else if (s == "CODE_TRNTILE") {
                 obj.kind = ObjectiveKind::Paint; // lesson 4: uncover the tiles
             } else {
@@ -158,7 +170,16 @@ public:
             }
             if (checkObjective(obj, heli, dt)) {
                 obj.done = true;
-                score_ += obj.points > 0 ? obj.points : 1000;
+                Vec3 d = heli.position - obj.center;
+                float distance = std::hypot(d.x, d.z);
+                int points = obj.points > 0 ? obj.points : 1000;
+                if (obj.accuracyScoring) points = static_cast<int>(static_cast<float>(points) * std::clamp(1.0f - distance / obj.radius, 0.0f, 1.0f));
+                if (obj.kind == ObjectiveKind::Hover) points = static_cast<int>(static_cast<float>(points) * std::clamp(1.0f - hoverSpread_ / 400.0f, 0.0f, 1.0f));
+                if (obj.kind == ObjectiveKind::Land && distance < 25) {
+                    points += 2500;
+                    events.message = "Perfekt!";
+                }
+                score_ += points;
                 WorldObject& o = world.objects()[static_cast<size_t>(obj.objectIndex)];
                 o.state = 1;
                 if (obj.kind == ObjectiveKind::Pop) o.pop();
@@ -231,14 +252,23 @@ private:
         switch (obj.kind) {
         case ObjectiveKind::Hover: {
             // Hover above the pad (not touching it) for a few seconds.
-            bool above = horizontal < obj.radius * 0.8f && !heli.onGround && heli.position.y < obj.center.y - 60;
+            // more than 300 units above the pad, inside the radius
+            bool above = horizontal < obj.radius && !heli.onGround && heli.position.y < obj.center.y - 300;
+            if (above) {
+                if (hoverTimer_ == 0) hoverMinY_ = hoverMaxY_ = heli.position.y;
+                hoverMinY_ = std::min(hoverMinY_, heli.position.y);
+                hoverMaxY_ = std::max(hoverMaxY_, heli.position.y);
+                hoverSpread_ = std::min(hoverMaxY_ - hoverMinY_, 200.0f);
+            }
             hoverTimer_ = above ? hoverTimer_ + dt : 0;
-            if (above) hud_.hoverProgress = std::min(hoverTimer_ / static_cast<float>(hoverSeconds_), 1.0f);
-            return hoverTimer_ >= static_cast<float>(hoverSeconds_);
+            if (above) hud_.hoverProgress = std::min(hoverTimer_ / obj.holdSeconds, 1.0f);
+            return hoverTimer_ >= obj.holdSeconds;
         }
         case ObjectiveKind::Land:
             return heli.onGround && horizontal < obj.radius && std::fabs(d.y) < 300;
         case ObjectiveKind::PassThrough:
+            if (obj.sphereRadius > 0) return length(d) < obj.sphereRadius;
+            [[fallthrough]];
         case ObjectiveKind::Pop:
             return horizontal < obj.radius && std::fabs(d.y) < obj.halfHeight + 60;
         case ObjectiveKind::Paint:
@@ -288,6 +318,7 @@ private:
     bool shooting_ = false;
     int hoverSeconds_ = 3;
     float hoverTimer_ = 0;
+    float hoverMinY_ = 0, hoverMaxY_ = 0, hoverSpread_ = 0;
     float elapsed_ = 0;
     int score_ = 0;
     int currentTarget_ = -1;

@@ -42,10 +42,18 @@ behaviour families:
    `TIMESLV`, `TIMEBRZ` (seconds); levels without times give bronze for
    completion. Best results are saved.
 
+## Scoring (from docs/MISSION_SCRIPTS.md)
+
+* Hover: radius 280, more than 300 above the pad, hold `extra[4]` seconds;
+  points `p3 × (1 − heightSpread/400)` (spread capped at 200).
+* Landing: points `p2 × (1 − d/R)`; within 25 units of the centre +2500 "Perfekt!".
+* Rings: `p3 × (1 − d/r)`; checkpoints: 3-D distance below `extra[4]`, points `p3`.
+* Balloons/targets: 1000 per pop.
+
 ## Known differences / TODO
 
 * Mission details that live in the original per-level behaviour code are
   approximated (e.g. landing scores "high-speed landings", slalom "trips in
   90 seconds", the barn lesson, the training grades A–F). These are being
   refined level by level.
-* Scoring (`EARNINGS_GOAL`, `TALLY_SCORE_ON`) is simplified.
+* Not yet implemented from the script analysis: fuel model of the start pad, unused-fuel/time/shooting bonuses, goal-post trips and countdown (sla1/2), stunt combo multiplier, animal targets with several hits, barn score formula.

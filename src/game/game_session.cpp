@@ -350,7 +350,7 @@ void GameSession::update() {
         if (phase_ != Phase::Flying) break;
         MissionEvents events = mission_->update(*world_, physics_.state(), kFrameSeconds);
         if (events.targetReached) {
-            popupText_ = "Gut!";
+            popupText_ = events.message.empty() ? "Gut!" : events.message;
             popupFrames_ = 30;
             if (audio_) audio_->playEvent(SessionAudio::Event::Target);
         }
