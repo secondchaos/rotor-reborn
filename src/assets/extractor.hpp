@@ -1,7 +1,7 @@
 #pragma once
 // Copies the game files out of the user's original disc image into a local
 // data directory. Nothing is converted here: the game reads the original file
-// formats directly. Used by the stand-alone `rcsc-extract` tool and by the
+// formats directly. Used by the stand-alone `rotorreborn-extract` tool and by the
 // game itself (first start / drag & drop of a .cue file).
 #include <filesystem>
 #include <functional>

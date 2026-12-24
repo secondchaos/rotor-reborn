@@ -1,4 +1,4 @@
-// R/C Stunt Copter Reborn - native Linux reimplementation.
+// Rotor Reborn - native Linux reimplementation.
 // Entry point: parses the command line and runs the application.
 #include <cstdio>
 #include <string>
@@ -9,8 +9,8 @@ namespace {
 
 void printUsage() {
     std::printf(
-        "usage: rcstuntcopter [options]\n"
-        "  --data <dir>          extracted game data (default ~/.local/share/rcstuntcopter/gamedata)\n"
+        "usage: rotorreborn [options]\n"
+        "  --data <dir>          extracted game data (default ~/.local/share/rotorreborn/gamedata)\n"
         "  --extract <image.cue> extract the game data from your disc image first\n"
         "  --level <name>        start a level directly, e.g. hov1, trn1, ff3\n"
         "  --window WxH          window size (default 1280x960)\n"

@@ -1,5 +1,5 @@
-// rcsc-wadinfo: developer tool that prints the contents of a WAD file.
-//   rcsc-wadinfo <file.wad> [--objects] [--meshes] [--sounds] [--wav NAME out.wav]
+// rotorreborn-wadinfo: developer tool that prints the contents of a WAD file.
+//   rotorreborn-wadinfo <file.wad> [--objects] [--meshes] [--sounds] [--wav NAME out.wav]
 #include <cstdio>
 #include <fstream>
 #include <string>
@@ -12,7 +12,7 @@ using namespace rcsc;
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::printf("usage: rcsc-wadinfo <file.wad> [--objects] [--meshes] [--sounds] [--wav NAME out.wav]\n");
+        std::printf("usage: rotorreborn-wadinfo <file.wad> [--objects] [--meshes] [--sounds] [--wav NAME out.wav]\n");
         return 2;
     }
     bool showObjects = false, showMeshes = false, showSounds = false;

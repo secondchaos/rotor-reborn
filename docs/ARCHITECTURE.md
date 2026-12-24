@@ -38,7 +38,7 @@ src/
               with the original fonts, texture/mesh caches
   audio/      software mixer (SDL audio), level sounds
   ui/         menu widget, title/level select/options, controller menu
-tools/        rcsc-extract (stand-alone extractor), rcsc-wadinfo (dev tool)
+tools/        rotorreborn-extract (stand-alone extractor), rotorreborn-wadinfo (dev tool)
 tests/        unit + integration tests (own mini framework)
 ```
 
@@ -72,9 +72,9 @@ simulation steps so a screen can safely replace itself.
 
 ## Persistence
 
-* Settings and bindings: `~/.config/rcstuntcopter/settings.ini`
-* Progress (medals/best times): `~/.local/share/rcstuntcopter/progress.ini`
-* Game data: `~/.local/share/rcstuntcopter/gamedata` (`RCSC_DATA_DIR` overrides)
+* Settings and bindings: `~/.config/rotorreborn/settings.ini`
+* Progress (medals/best times): `~/.local/share/rotorreborn/progress.ini`
+* Game data: `~/.local/share/rotorreborn/gamedata` (`RCSC_DATA_DIR` overrides)
 
 ## Testing
 

@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=R/C Stunt Copter Reborn
+Name=Rotor Reborn
 Comment=Native Linux reimplementation of R/C Stunt Copter (requires the original disc)
-Exec=rcstuntcopter
+Exec=rotorreborn
 Terminal=false
 Categories=Game;Simulation;

@@ -12,8 +12,13 @@ std::filesystem::path homeDir() {
 
 std::filesystem::path xdgDir(const char* variable, const char* fallbackRelativeToHome) {
     const char* value = std::getenv(variable);
-    if (value && *value) return std::filesystem::path(value) / "rcstuntcopter";
-    return homeDir() / fallbackRelativeToHome / "rcstuntcopter";
+    std::filesystem::path base = value && *value ? std::filesystem::path(value) : homeDir() / fallbackRelativeToHome;
+    std::filesystem::path dir = base / "rotorreborn";
+    // Early versions used "rcstuntcopter"; move existing files over once.
+    std::error_code ec;
+    std::filesystem::path old = base / "rcstuntcopter";
+    if (!std::filesystem::exists(dir, ec) && std::filesystem::exists(old, ec)) std::filesystem::rename(old, dir, ec);
+    return dir;
 }
 
 } // namespace

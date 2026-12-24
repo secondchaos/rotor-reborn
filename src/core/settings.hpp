@@ -1,5 +1,5 @@
 #pragma once
-// User settings, stored in ~/.config/rcstuntcopter/settings.ini.
+// User settings, stored in ~/.config/rotorreborn/settings.ini.
 #include <filesystem>
 
 #include "input/input_bindings.hpp"

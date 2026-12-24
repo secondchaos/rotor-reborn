@@ -4,7 +4,7 @@
 
 ### Done
 - Disc analysis: ISO-9660, DATA.CAT catalog, WAD container and record types
-- Extractor (`rcsc-extract`, also built into the game: `--extract`, drag & drop)
+- Extractor (`rotorreborn-extract`, also built into the game: `--extract`, drag & drop)
 - Decoders: textures, pictures, meshes (blend modes, mirrored U), terrain,
   object placements, fonts, sprites, texts, PSX ADPCM sound banks and music
 - Renderer: terrain, objects (multi-mesh: flip book frames, target markers,

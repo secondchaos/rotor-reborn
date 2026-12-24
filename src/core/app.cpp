@@ -52,7 +52,7 @@ bool App::initWindow() {
     Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
     if (fullscreen) flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
     if (!options_.screenshotFile.empty()) flags |= SDL_WINDOW_HIDDEN;
-    window_ = SDL_CreateWindow("R/C Stunt Copter Reborn", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height,
+    window_ = SDL_CreateWindow("Rotor Reborn", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height,
                                flags);
     if (!window_) {
         log::error("cannot create window: {}", SDL_GetError());

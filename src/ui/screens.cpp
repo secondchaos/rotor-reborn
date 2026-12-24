@@ -23,7 +23,7 @@ namespace rcsc {
 namespace {
 
 /// Shown when no extracted game data is available. Explains how to provide
-/// the original disc image (drag & drop or rcsc-extract).
+/// the original disc image (drag & drop or rotorreborn-extract).
 class MissingDataScreen : public Screen {
 public:
     MissingDataScreen(App& app, std::string reason) : Screen(app), reason_(std::move(reason)) {}
@@ -46,9 +46,9 @@ public:
         if (!shown_) {
             shown_ = true;
             std::string text = reason_ +
-                               "\n\nR/C Stunt Copter Reborn needs the data of your original PlayStation disc."
+                               "\n\nRotor Reborn needs the data of your original PlayStation disc."
                                "\n\nDrag & drop the .cue file of your disc image onto this window, or run:\n"
-                               "  rcsc-extract \"R-C Stunt Copter.cue\"\n\nPress Escape to quit.";
+                               "  rotorreborn-extract \"R-C Stunt Copter.cue\"\n\nPress Escape to quit.";
             std::fprintf(stderr, "%s\n", text.c_str());
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Game data missing", text.c_str(), nullptr);
         }

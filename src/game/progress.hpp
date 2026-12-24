@@ -1,6 +1,6 @@
 #pragma once
 // Persistent player progress: best results per level and unlocked content.
-// Stored in ~/.local/share/rcstuntcopter/progress.ini.
+// Stored in ~/.local/share/rotorreborn/progress.ini.
 #include <filesystem>
 #include <map>
 #include <string>

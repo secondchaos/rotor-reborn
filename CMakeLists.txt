@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(RCStuntCopterReborn VERSION 0.1.0 LANGUAGES CXX)
+project(RotorReborn VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -62,7 +62,7 @@ target_compile_options(rcsc_core PRIVATE ${RCSC_WARNINGS})
 # ---------------------------------------------------------------------------
 # The game executable (SDL2 + OpenGL 3.3).
 # ---------------------------------------------------------------------------
-add_executable(rcstuntcopter
+add_executable(rotorreborn
   src/main.cpp
   src/core/app.cpp
   src/rendering/gl.cpp
@@ -80,21 +80,21 @@ add_executable(rcstuntcopter
   src/ui/screens.cpp
   src/ui/controls_menu.cpp
 )
-target_compile_definitions(rcstuntcopter PRIVATE GL_GLEXT_PROTOTYPES)
-target_compile_options(rcstuntcopter PRIVATE ${RCSC_WARNINGS})
-target_link_libraries(rcstuntcopter PRIVATE rcsc_core PkgConfig::SDL2 OpenGL::GL Threads::Threads)
+target_compile_definitions(rotorreborn PRIVATE GL_GLEXT_PROTOTYPES)
+target_compile_options(rotorreborn PRIVATE ${RCSC_WARNINGS})
+target_link_libraries(rotorreborn PRIVATE rcsc_core PkgConfig::SDL2 OpenGL::GL Threads::Threads)
 
 # ---------------------------------------------------------------------------
 # Stand-alone extractor: copies the game data out of the user's own disc image.
 # ---------------------------------------------------------------------------
-add_executable(rcsc-extract tools/rcsc_extract.cpp)
-target_compile_options(rcsc-extract PRIVATE ${RCSC_WARNINGS})
-target_link_libraries(rcsc-extract PRIVATE rcsc_core)
+add_executable(rotorreborn-extract tools/rcsc_extract.cpp)
+target_compile_options(rotorreborn-extract PRIVATE ${RCSC_WARNINGS})
+target_link_libraries(rotorreborn-extract PRIVATE rcsc_core)
 
 # Developer tool: dumps WAD contents (records, variables, models) as text.
-add_executable(rcsc-wadinfo tools/rcsc_wadinfo.cpp)
-target_compile_options(rcsc-wadinfo PRIVATE ${RCSC_WARNINGS})
-target_link_libraries(rcsc-wadinfo PRIVATE rcsc_core)
+add_executable(rotorreborn-wadinfo tools/rcsc_wadinfo.cpp)
+target_compile_options(rotorreborn-wadinfo PRIVATE ${RCSC_WARNINGS})
+target_link_libraries(rotorreborn-wadinfo PRIVATE rcsc_core)
 
 # ---------------------------------------------------------------------------
 # Tests (self-contained mini framework, no external dependency).
@@ -119,6 +119,6 @@ add_test(NAME unit_tests COMMAND rcsc_tests)
 # Installation: cmake --install build --prefix ~/.local
 # ---------------------------------------------------------------------------
 include(GNUInstallDirs)
-install(TARGETS rcstuntcopter rcsc-extract RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES packaging/rcstuntcopter.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(TARGETS rotorreborn rotorreborn-extract RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES packaging/rotorreborn.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES README.md LICENSE DESTINATION ${CMAKE_INSTALL_DOCDIR})

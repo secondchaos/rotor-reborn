@@ -4,9 +4,9 @@
 
 namespace rcsc::paths {
 
-/// $XDG_DATA_HOME/rcstuntcopter (default ~/.local/share/rcstuntcopter).
+/// $XDG_DATA_HOME/rotorreborn (default ~/.local/share/rotorreborn).
 std::filesystem::path userDataDir();
-/// $XDG_CONFIG_HOME/rcstuntcopter (default ~/.config/rcstuntcopter).
+/// $XDG_CONFIG_HOME/rotorreborn (default ~/.config/rotorreborn).
 std::filesystem::path userConfigDir();
 /// Directory that holds the extracted original game files.
 /// Can be overridden with the RCSC_DATA_DIR environment variable.

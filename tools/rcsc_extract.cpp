@@ -1,7 +1,7 @@
-// rcsc-extract: copies the game files from your own R/C Stunt Copter disc
+// rotorreborn-extract: copies the game files from your own R/C Stunt Copter disc
 // image (.cue/.bin) into the data directory used by the game.
 //
-//   rcsc-extract <image.cue|image.bin> [output-dir] [--movies] [--no-xa]
+//   rotorreborn-extract <image.cue|image.bin> [output-dir] [--movies] [--no-xa]
 #include <cstdio>
 #include <string>
 
@@ -21,7 +21,7 @@ int main(int argc, char** argv) {
         else if (!haveOutput) output = arg, haveOutput = true;
     }
     if (image.empty()) {
-        std::printf("usage: rcsc-extract <image.cue|image.bin> [output-dir] [--movies] [--no-xa]\n"
+        std::printf("usage: rotorreborn-extract <image.cue|image.bin> [output-dir] [--movies] [--no-xa]\n"
                     "default output directory: %s\n",
                     rcsc::paths::defaultGameDataDir().c_str());
         return 2;

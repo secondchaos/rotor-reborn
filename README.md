@@ -1,4 +1,4 @@
-# R/C Stunt Copter Reborn
+# Rotor Reborn
 
 A native Linux reimplementation of the PlayStation game **R/C Stunt Copter**
 (1999), written from scratch in C++20 with SDL2 and OpenGL 3.3.
@@ -65,19 +65,19 @@ repository folder; it is ignored by git) and start it.
 Alternatives:
 
 * drag & drop the `.cue` file onto the game window,
-* `./build/rcstuntcopter --extract path/to/image.cue`,
-* the stand-alone tool `./build/rcsc-extract path/to/image.cue [output-dir]`.
+* `./build/rotorreborn --extract path/to/image.cue`,
+* the stand-alone tool `./build/rotorreborn-extract path/to/image.cue [output-dir]`.
 
-The files are copied unchanged to `~/.local/share/rcstuntcopter/gamedata`
+The files are copied unchanged to `~/.local/share/rotorreborn/gamedata`
 (override with `RCSC_DATA_DIR` or `--data <dir>`). If no image is found the
 game shows what to do.
 
 ## Playing
 
 ```sh
-./build/rcstuntcopter                 # title menu
-./build/rcstuntcopter --level hov1    # jump directly into a level
-./build/rcstuntcopter --help          # all options
+./build/rotorreborn                 # title menu
+./build/rotorreborn --level hov1    # jump directly into a level
+./build/rotorreborn --help          # all options
 ```
 
 ### Default controls
@@ -106,7 +106,7 @@ controller menu.
 
 Everything can be changed in *Steuerung* (controls menu): rebind buttons and
 axes, invert axes, adjust deadzones and sensitivity, restore the defaults.
-Settings are stored in `~/.config/rcstuntcopter/settings.ini`.
+Settings are stored in `~/.config/rotorreborn/settings.ini`.
 
 ## Documentation
 
