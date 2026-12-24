@@ -1,6 +1,8 @@
 #include "ui/screens.hpp"
 
+#include <atomic>
 #include <cmath>
+#include <thread>
 #include <cstdio>
 #include <sstream>
 
@@ -55,6 +57,51 @@ public:
 private:
     std::string reason_;
     bool shown_ = false;
+};
+
+/// Extracts the game data from a disc image in a background thread and
+/// shows the progress; continues with the start screen afterwards.
+class ExtractScreen : public Screen {
+public:
+    ExtractScreen(App& app, std::filesystem::path image) : Screen(app), image_(std::move(image)) {
+        std::fprintf(stderr, "extracting game data from %s\n", image_.c_str());
+        std::filesystem::path out = ctx().data->dataDir();
+        worker_ = std::thread([this, out] {
+            ExtractResult r = extractGameData(image_, out, {}, [this](int i, int n, const std::string&) {
+                progress_ = static_cast<float>(i) / static_cast<float>(std::max(n, 1));
+            });
+            ok_ = r.ok;
+            message_ = r.message;
+            done_ = true;
+        });
+    }
+    ~ExtractScreen() override {
+        if (worker_.joinable()) worker_.join();
+    }
+    void update() override {
+        if (!done_) return;
+        if (worker_.joinable()) worker_.join();
+        if (ok_) app_.replaceScreen(makeStartScreen(app_));
+        else app_.replaceScreen(std::make_unique<MissingDataScreen>(app_, "Extraction failed: " + message_));
+    }
+    void render() override {
+        glViewport(0, 0, ctx().screenWidth, ctx().screenHeight);
+        glClearColor(0.05f, 0.08f, 0.15f, 1);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        HudRenderer& hud = *ctx().hud;
+        hud.begin(ctx().screenWidth, ctx().screenHeight);
+        hud.fillRect(120, 230, 400, 24, {0.2f, 0.25f, 0.4f, 1});
+        hud.fillRect(124, 234, 392 * progress_.load(), 16, {0.9f, 0.75f, 0.2f, 1});
+        hud.end();
+    }
+
+private:
+    std::filesystem::path image_;
+    std::thread worker_;
+    std::atomic<float> progress_{0};
+    std::atomic<bool> done_{false};
+    bool ok_ = false;
+    std::string message_;
 };
 
 /// Draws an original full screen picture (e.g. the menu background) as backdrop.
@@ -390,7 +437,15 @@ std::unique_ptr<Screen> makeOptionsMenu(App& app) { return std::make_unique<Opti
 std::unique_ptr<Screen> makeStartScreen(App& app) {
     GameData& data = *app.context().data;
     std::string problem = hasExtractedGameData(data.dataDir()) ? data.verify() : "No extracted game data found.";
-    if (!problem.empty()) return std::make_unique<MissingDataScreen>(app, problem);
+    if (!problem.empty()) {
+        // First start: look for the user's disc image and extract it.
+        char* base = SDL_GetBasePath();
+        std::filesystem::path exeDir = base ? base : "";
+        SDL_free(base);
+        std::filesystem::path image = findDiscImage(exeDir, data.dataDir());
+        if (!image.empty()) return std::make_unique<ExtractScreen>(app, image);
+        return std::make_unique<MissingDataScreen>(app, problem);
+    }
     static bool fontsLoaded = false;
     if (!fontsLoaded) {
         app.context().hud->loadFonts(data.wad("font.wad"));

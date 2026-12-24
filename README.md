@@ -51,21 +51,26 @@ cmake --install build --prefix ~/.local
 
 ## Providing the game data
 
-You need a 1:1 image of your original disc (`.cue` + `.bin`, MODE2/2352). The
-German PAL version (SLES-02140) is the reference; other versions may work.
+You need a 1:1 image of **your own** original disc (`.cue` + `.bin`,
+MODE2/2352). The German PAL version (SLES-02140) is the reference; other
+versions may work. Nothing of the original is part of this repository.
 
-Either extract once with the stand-alone tool
+On the first start without game data the game looks for a disc image by
+itself and extracts it (progress bar). Searched places, in this order:
+`$RCSC_DISC_IMAGE`, the current directory, the directory of the executable and
+its parent, `~`, `~/Downloads`, `~/Games` (`.cue` preferred, then `.bin`/`.iso`).
+So the simplest way is to put the image next to the game (e.g. into the
+repository folder; it is ignored by git) and start it.
 
-```sh
-./build/rcsc-extract "R-C Stunt Copter (Germany).cue"
-```
+Alternatives:
 
-or simply start the game and drag & drop the `.cue` file onto the window, or
-run `./build/rcstuntcopter --extract path/to/image.cue`.
+* drag & drop the `.cue` file onto the game window,
+* `./build/rcstuntcopter --extract path/to/image.cue`,
+* the stand-alone tool `./build/rcsc-extract path/to/image.cue [output-dir]`.
 
-The files are copied (unchanged) to `~/.local/share/rcstuntcopter/gamedata`
-(override with `RCSC_DATA_DIR` or `--data <dir>`). If the data is missing, the
-game says so on start-up and explains what to do.
+The files are copied unchanged to `~/.local/share/rcstuntcopter/gamedata`
+(override with `RCSC_DATA_DIR` or `--data <dir>`). If no image is found the
+game shows what to do.
 
 ## Playing
 

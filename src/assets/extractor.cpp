@@ -1,7 +1,9 @@
 #include "assets/extractor.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <fstream>
+#include <vector>
 
 #include "assets/data_catalog.hpp"
 #include "assets/disc_image.hpp"
@@ -22,6 +24,37 @@ bool writeFile(const std::filesystem::path& path, const Bytes& data) {
 }
 
 } // namespace
+
+bool isGameDiscImage(const std::filesystem::path& image) {
+    try {
+        DiscImage disc;
+        std::string error;
+        return disc.open(image, error) && disc.findRootFile("DATA.CAT").has_value();
+    } catch (...) {
+        return false;
+    }
+}
+
+std::filesystem::path findDiscImage(const std::filesystem::path& executableDir, const std::filesystem::path& dataDir) {
+    namespace fs = std::filesystem;
+    if (const char* env = std::getenv("RCSC_DISC_IMAGE"); env && *env && isGameDiscImage(env)) return env;
+    std::vector<fs::path> dirs = {fs::current_path(), executableDir, executableDir.parent_path(), dataDir.parent_path()};
+    if (const char* home = std::getenv("HOME")) {
+        fs::path h(home);
+        dirs.insert(dirs.end(), {h, h / "Downloads", h / "Games"});
+    }
+    for (const char* extension : {".cue", ".bin", ".iso"}) {
+        for (const auto& dir : dirs) {
+            std::error_code ec;
+            if (dir.empty() || !fs::is_directory(dir, ec)) continue;
+            for (const auto& entry : fs::directory_iterator(dir, ec)) {
+                std::string ext = lower(entry.path().extension().string());
+                if (ext == extension && entry.is_regular_file(ec) && isGameDiscImage(entry.path())) return entry.path();
+            }
+        }
+    }
+    return {};
+}
 
 bool hasExtractedGameData(const std::filesystem::path& dataDir) {
     return std::filesystem::exists(dataDir / kDataManifestName) && std::filesystem::exists(dataDir / "data");

@@ -18,6 +18,7 @@ endif()
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
 find_package(OpenGL REQUIRED)
+find_package(Threads REQUIRED)
 
 set(RCSC_WARNINGS -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion)
 
@@ -81,7 +82,7 @@ add_executable(rcstuntcopter
 )
 target_compile_definitions(rcstuntcopter PRIVATE GL_GLEXT_PROTOTYPES)
 target_compile_options(rcstuntcopter PRIVATE ${RCSC_WARNINGS})
-target_link_libraries(rcstuntcopter PRIVATE rcsc_core PkgConfig::SDL2 OpenGL::GL)
+target_link_libraries(rcstuntcopter PRIVATE rcsc_core PkgConfig::SDL2 OpenGL::GL Threads::Threads)
 
 # ---------------------------------------------------------------------------
 # Stand-alone extractor: copies the game data out of the user's own disc image.

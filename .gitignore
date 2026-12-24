@@ -1,20 +1,54 @@
-# Original game data - never commit
+# ---------------------------------------------------------------------------
+# Original game data - must never be committed (copyright of the rights holders)
+# ---------------------------------------------------------------------------
+# disc images
 *.bin
-*.cue
-*.iso
-*.img
 *.BIN
+*.cue
 *.CUE
+*.iso
 *.ISO
+*.img
+*.IMG
+*.chd
+*.ecm
+*.pbp
+*.PBP
+*.mdf
+*.mds
+*.ccd
+*.sub
+# extracted original files
+*.wad
+*.WAD
+*.str
+*.STR
+*.cat
+*.CAT
+*.xa
+*.XA
+SLES_*
+SYSTEM.CNF
 /gamedata/
 /extracted/
+/data/
+/stream/
+rcsc_manifest.ini
+# reverse engineering scratch (dumps, disassembly, emulator logs)
 /re/
-# build
+*.asm
+*.csv
+# ---------------------------------------------------------------------------
+# build output
+# ---------------------------------------------------------------------------
 /build*/
 /cmake-build-*/
-# IDE / local
+compile_commands.json
+# ---------------------------------------------------------------------------
+# IDE / local files
+# ---------------------------------------------------------------------------
 .vscode/
 .idea/
 *.swp
-compile_commands.json
+*~
 /local/

@@ -516,9 +516,8 @@ before `TIMEBRZ` → bronze, else failed; the time bar colour changes at the
 behaviours. The aim mark is published as `BARN_AIM_MARK_X/Y/Z`. When the shot
 object hits the barn wall, the impact point relative to the mark (mark Y −
 345) gives a distance `D` (units, capped at 300); score
-`(75 − D/4)² · (speed factor)`. Messages: `D < 50` "BULLS EYE!", `< 150`
-"ALMOST A BULLSEYE!", `< 310` intermediate, `< 420` "ALMOST THERE!",
-otherwise "NEXT TIME, GO FOR THE BULLS EYE". Results go to the variables
+`(75 − D/4)² · (speed factor)`. Messages by distance: `D < 50` bull's eye, `< 150` almost a bull's
+eye, `< 310` intermediate, `< 420` almost there, otherwise a try-again text. Results go to the variables
 `BULL_DIST`, `BULL_SPEED`, `BULL_SCORE` (shown as DISTANCE / SPEED / SCORE).
 *(Exact speed factor uncertain.)*
 

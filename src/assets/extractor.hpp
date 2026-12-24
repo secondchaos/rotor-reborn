@@ -26,6 +26,16 @@ using ExtractProgress = std::function<void(int, int, const std::string&)>;
 ExtractResult extractGameData(const std::filesystem::path& discImage, const std::filesystem::path& outputDir,
                               const ExtractOptions& options, const ExtractProgress& progress = {});
 
+/// Searches typical places for a disc image of the game (.cue preferred,
+/// then .bin/.iso) and returns the first one that really contains the game:
+/// $RCSC_DISC_IMAGE, the working directory, the directory of the executable
+/// and its parent, the data directory's parent, ~, ~/Downloads, ~/Games.
+std::filesystem::path findDiscImage(const std::filesystem::path& executableDir,
+                                    const std::filesystem::path& dataDir);
+
+/// True if `image` is a readable disc image containing DATA.CAT.
+bool isGameDiscImage(const std::filesystem::path& image);
+
 /// Name of the marker file written after a successful extraction.
 inline constexpr const char* kDataManifestName = "rcsc_manifest.ini";
 

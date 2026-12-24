@@ -97,7 +97,7 @@ flight settings). Restart after a crash is automatic (§5).
 
 ### 2.4 Digital pad
 The flight input code reads only analog bytes 4–7. If a byte is 0, 1 or 255 (no analog data) it
-only triggers the "DUAL ANALOG CONTROLLER EMPFOHLEN" warning. **No d-pad/button → flight-axis
+only triggers a "dual analog controller recommended" warning. **No d-pad/button → flight-axis
 mapping exists**; a digital pad is effectively not supported for flying. (Menu code synthesises
 signed stick values from the d-pad, ±128/127, but the flight code doesn't use them.)
 
