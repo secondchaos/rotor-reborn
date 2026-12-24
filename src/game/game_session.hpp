@@ -5,6 +5,7 @@
 #include <string>
 
 #include "core/app.hpp"
+#include "assets/replay.hpp"
 #include "game/camera.hpp"
 #include "game/effects.hpp"
 #include "game/mission.hpp"
@@ -52,6 +53,8 @@ private:
 
     HeliControls demoControls();
     bool demo_ = false;
+    Replay replay_;
+    size_t replayTick_ = 0;
     LevelInfo level_;
     std::unique_ptr<World> world_;
     HeliPhysics physics_;

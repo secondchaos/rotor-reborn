@@ -111,6 +111,7 @@ Settings are stored in `~/.config/rcstuntcopter/settings.ini`.
 * [docs/CAMERA_AND_INPUT.md](docs/CAMERA_AND_INPUT.md) – timing, buttons, camera, crash handling
 * [docs/GAME_MECHANICS.md](docs/GAME_MECHANICS.md) – levels, missions, scoring
 * [docs/MISSION_SCRIPTS.md](docs/MISSION_SCRIPTS.md) – behaviour of the original mission scripts
+* [docs/REPLAY_FORMAT.md](docs/REPLAY_FORMAT.md) – demo replay format
 * [docs/ORIGINAL_MEASUREMENTS.md](docs/ORIGINAL_MEASUREMENTS.md) – flight model measured in the running original
 * [docs/PROGRESS.md](docs/PROGRESS.md) – status and open tasks
 

@@ -40,6 +40,7 @@ add_library(rcsc_core STATIC
   src/assets/level_data.cpp
   src/assets/game_data.cpp
   src/assets/psx_audio.cpp
+  src/assets/replay.cpp
   src/core/settings.cpp
   src/physics/heli_physics.cpp
   src/physics/collision.cpp
@@ -107,6 +108,7 @@ add_executable(rcsc_tests
   tests/test_collision.cpp
   tests/test_gamedata.cpp
   tests/test_audio_visuals.cpp
+  tests/test_replay.cpp
 )
 target_compile_options(rcsc_tests PRIVATE ${RCSC_WARNINGS})
 target_link_libraries(rcsc_tests PRIVATE rcsc_core)

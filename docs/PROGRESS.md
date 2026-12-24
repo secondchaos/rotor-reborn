@@ -1,6 +1,6 @@
 # Progress
 
-## Overall: ~88 % (feature complete for single player; refinement items below)
+## Overall: ~92 % (feature complete for single player; refinement items below)
 
 ### Done
 - Disc analysis: ISO-9660, DATA.CAT catalog, WAD container and record types
@@ -39,7 +39,7 @@
 ### Open
 - Exact original stunt tracker (own definition used)
 - Object animations driven by scripts (birds, tractor, rotating parts)
-- Original demo replays (VCR data), 2-player mode of the original
+- (done) original demo replay; 2 players as hot seat (own decision)
 - Physics tuning once measurements are available
 
 ### Known issues / risks

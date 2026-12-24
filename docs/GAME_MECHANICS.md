@@ -68,4 +68,4 @@ the result screen compares them (completed, medal, points, time).
 * Animal targets (`CODE_TARGET`) need `p1` hits and pay `p3`.
 * Goal-post hits crash the helicopter.
 * Stunt combo: a target completed while N stunts are in progress pays N × its points extra. The stunt definition (inverted, pirouette > 20 units/frame, flip/roll > 15 units/frame) is our own, the original tracker was not analysed.
-* Attract mode: after 600 idle frames on the title an autopilot demo flight runs with the orbit camera. Goal-post medal thresholds (10/6/3 trips) and the barn speed factor are own choices.
+* Attract mode: after 600 idle frames on the title the original demo replay (level3c.wad, docs/REPLAY_FORMAT.md) plays in hov3 with chop04d: start state from the snapshot, recorded stick bytes every second record per 25 Hz tick. Because the flight model is not bit-exact, the demo helicopter cannot crash. Any button returns to the title. Goal-post medal thresholds (10/6/3 trips) and the barn speed factor are own choices.

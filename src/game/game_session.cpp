@@ -93,7 +93,8 @@ void GameSession::uploadWorldResources() {
 
 GameSession::GameSession(App& app, const LevelInfo& level, bool demo) : Screen(app), demo_(demo), level_(level) {
     // Lessons use the trainer; everything else the helicopter chosen in the menu.
-    if (level_.group != LevelGroup::Training) {
+    if (demo_) level_.chopperWad = "chop04d.wad";
+    else if (level_.group != LevelGroup::Training) {
         const auto& choppers = selectableChoppers();
         level_.chopperWad = choppers[static_cast<size_t>(ctx().settings->chopperIndex) % choppers.size()];
     }
@@ -160,10 +161,26 @@ void GameSession::restart() {
     if (audio_) audio_->onRestart();
     // Skip the briefing when there is nothing to read.
     if (mission_->hud().briefing.empty()) phase_ = Phase::Countdown;
+    if (demo_ && ctx().data->hasFile("level3c.wad")) {
+        try {
+            if (const WadRecord* rec = ctx().data->wad("level3c.wad").find(WadRecordType::Replay, "VCR REPLAY")) {
+                replay_ = decodeReplay(*rec);
+                replayTick_ = 0;
+                HeliState& hs = physics_.mutableState();
+                hs.position = replay_.startPosition;
+                hs.orientation = replay_.startOrientation;
+                hs.velocity = replay_.startVelocity;
+                hs.engineRpm = physics_.params.engineMaxRpm * 0.8f;
+                previousHeliPosition_ = hs.position;
+            }
+        } catch (const std::exception& e) {
+            log::warn("demo replay: {}", e.what());
+        }
+    }
     if (demo_) {
         phase_ = Phase::Flying;
         mission_->start();
-        camera_.setMode(CameraMode::Orbit, physics_.state().position, ground);
+        if (replay_.ticks.empty()) camera_.setMode(CameraMode::Orbit, physics_.state().position, ground);
     }
 }
 
@@ -172,6 +189,18 @@ void GameSession::onResume() {
 }
 
 HeliControls GameSession::demoControls() {
+    if (!replay_.ticks.empty()) {
+        // Original demo: pad bytes as the default layout reads them.
+        const ReplayTick& t = replay_.ticks[std::min(replayTick_, replay_.ticks.size() - 1)];
+        auto lin = [](std::uint8_t b) { return (static_cast<float>(b) - 128.0f) / 127.0f; };
+        HeliControls c;
+        c.pitch = HeliPhysics::cyclicCurve(lin(t.leftY));
+        c.roll = HeliPhysics::cyclicCurve(lin(t.leftX));
+        c.yaw = lin(t.rightX);
+        c.throttle = std::min((256.0f - static_cast<float>(t.rightY)) / 255.0f, 1.0f);
+        ++replayTick_;
+        return c;
+    }
     // Simple autopilot: climb to ~500 units above the floor and drift around.
     const HeliState& s = physics_.state();
     float floor = world_->groundHeight(s.position.x, s.position.z);
@@ -219,6 +248,12 @@ void GameSession::fireShot() {
 
 void GameSession::handleCrash(bool hitObstacle, const Vec3& pushAway) {
     HeliState& s = physics_.mutableState();
+    // The demo replays recorded inputs; small differences of the flight
+    // model must not end it, so the helicopter cannot crash there.
+    if (demo_) {
+        if (hitObstacle) s.velocity = s.velocity * 0.5f;
+        return;
+    }
     // Bounce up and tumble like the original's crash handler.
     float bounce = std::min(-30.0f + 5.0f * static_cast<float>(crashCount_), 0.0f);
     s.velocity.y = bounce;
@@ -353,7 +388,8 @@ void GameSession::update() {
     if (demo_) {
         bool anyButton = false;
         for (bool b : in.pressed) anyButton |= b;
-        if (anyButton || phaseFrames_ > static_cast<int>(60 * kSimulationHz) || phase_ == Phase::Crashed) {
+        bool replayOver = !replay_.ticks.empty() && replayTick_ >= replay_.ticks.size();
+        if (anyButton || replayOver || phaseFrames_ > static_cast<int>(70 * kSimulationHz) || phase_ == Phase::Crashed) {
             app_.popScreen();
             return;
         }
@@ -750,11 +786,10 @@ void GameSession::render() {
 }
 
 std::unique_ptr<Screen> makeDemoScreen(App& app) {
-    // Demo flights through the fun flight courses (the original uses GI_DEMO).
-    static int next = 0;
-    const char* levels[] = {"ff1", "ff5", "ff3", "hov3", "ff8"};
-    const LevelInfo* info = findLevel(levels[next++ % 5]);
-    return std::make_unique<GameSession>(app, *info, true);
+    // The original demo: recorded flight in hov3 with helicopter chop04d.
+    LevelInfo info = *findLevel("hov3");
+    info.imageWad = "gi_demo.wad";
+    return std::make_unique<GameSession>(app, info, true);
 }
 
 std::unique_ptr<Screen> makeGameplayScreen(App& app, const std::string& levelId) {
