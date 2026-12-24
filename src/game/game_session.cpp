@@ -465,23 +465,19 @@ void GameSession::renderHeli(const Vec3& position, const Mat3& orientation) {
     Mat4 body = objectTransform(position, orientation, scale);
     if (model.fuselage) r.drawMesh(*model.fuselage, body);
 
-    // Main rotor: time based spin, head tilted by the cyclic (+-128 units).
-    float rpm = physics_.state().rotorRpm;
-    bool fast = rpm > 900.0f;
+    // Rotors: the original spins them purely time based (CAMERA_AND_INPUT.md
+    // section 4) and always draws the blade disc (MDL_MROTOR) together with
+    // the short rotor head / fly bar part (MDL_MROTOR1).
     Mat3 head = Mat3::rotationX(psxAngleToRadians(lastControls_.pitch * 128.0f)) *
                 Mat3::rotationZ(psxAngleToRadians(lastControls_.roll * 128.0f)) *
-                Mat3::rotationY(psxAngleToRadians(fast ? rotorAngle_ : rotorAngle_ * std::min(rpm / 900.0f, 1.0f)));
-    const Mesh* mainRotor = fast && model.mainRotorFast ? model.mainRotorFast : model.mainRotorSlow;
-    if (mainRotor) {
-        Vec3 offset = orientation * Vec3{0, model.mainRotorY, 0};
-        r.drawMesh(*mainRotor, objectTransform(position + offset, orientation * head, scale));
-    }
-    const Mesh* tailRotor = fast && model.tailRotorFast ? model.tailRotorFast : model.tailRotorSlow;
-    if (tailRotor) {
-        Vec3 offset = orientation * Vec3{0, model.tailRotorY, model.tailRotorZ};
-        Mat3 spin = Mat3::rotationX(psxAngleToRadians(tailRotorAngle_));
-        r.drawMesh(*tailRotor, objectTransform(position + offset, orientation * spin, scale));
-    }
+                Mat3::rotationY(psxAngleToRadians(rotorAngle_));
+    Vec3 mainOffset = orientation * Vec3{0, model.mainRotorY, 0};
+    for (const Mesh* part : {model.mainRotorSlow, model.mainRotorFast})
+        if (part) r.drawMesh(*part, objectTransform(position + mainOffset, orientation * head, scale));
+    Vec3 tailOffset = orientation * Vec3{0, model.tailRotorY, model.tailRotorZ};
+    Mat3 spin = Mat3::rotationX(psxAngleToRadians(tailRotorAngle_));
+    for (const Mesh* part : {model.tailRotorSlow, model.tailRotorFast})
+        if (part) r.drawMesh(*part, objectTransform(position + tailOffset, orientation * spin, scale));
 }
 
 void GameSession::renderShadow(const Vec3& position, const Mat3& orientation) {
